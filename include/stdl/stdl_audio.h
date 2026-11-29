@@ -131,6 +131,25 @@ int  STDL_PlaySampleLoop(const void *data, uint32_t bytes, int freq);
 void STDL_StopSample(void);
 int  STDL_SamplePlaying(void);
 
+/*
+ * Where the DMA reads the sample STDL_PlaySample or STDL_PlaySampleLoop
+ * plays: an offset in bytes into the caller's buffer, or -1 when none
+ * plays. It is for a program that mixes its own sound into a buffer
+ * it loops, a little ahead of the DMA, as the ring device does with
+ * whole halves: what lies before the offset has been heard, what lies
+ * after it is still to come, so a sound started now is mixed in just
+ * after it and heard in a frame or two, where a half of the ring
+ * device holds it back as long as the half lasts. A Falcon's 6258Hz
+ * sample plays from a copy at twice the length, made when the play
+ * began: the offset is still the caller's, but what the program writes
+ * into its buffer after that is not heard, so a buffer to mix into
+ * loops at 12517Hz or more. At the end of a looping buffer, as the DMA
+ * goes back to its start, it is 0. One reading of the DMA's counter,
+ * made so that a carry between its three bytes cannot tear it.
+ * `examples/mixahead.c` (MIXAHEAD) is the pattern.
+ */
+int32_t STDL_SamplePosition(void);
+
 #ifdef __cplusplus
 }
 #endif

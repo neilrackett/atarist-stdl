@@ -172,9 +172,16 @@ uint32_t stdl_dma_counter(void)
     return stdl_host_dma_pos;
 }
 
+/* what STDL_PlaySample would have pointed the DMA at, for samplepos.c:
+ * test_samplepos sets them and stdl_host_sample_playing */
+const int8_t *stdl_sample_base;
+uint32_t stdl_sample_bytes;
+uint8_t stdl_sample_doubled;
+int stdl_host_sample_playing;
+
 int STDL_SamplePlaying(void)
 {
-    return 0;
+    return stdl_host_sample_playing;
 }
 
 /* defined in event.c on target, whose pump calls it, and here only for

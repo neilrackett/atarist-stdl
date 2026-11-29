@@ -37,6 +37,9 @@ const int stdl_dma_rates[4] = { 6258, 12517, 25033, 50066 };
 /* one-shot playback state (STDL_PlaySample); shares the chip with
  * the ring device and the voices, which is why only one may own it */
 static int sample_active;
+const int8_t *stdl_sample_base;
+uint32_t stdl_sample_bytes;
+uint8_t stdl_sample_doubled;
 
 /* A Falcon's copy of a 6258Hz sample at 12517 (sample_start): ST RAM,
  * kept and reused, grown when a longer one comes */
@@ -273,6 +276,7 @@ static int sample_start(const void *data, uint32_t bytes, int freq,
                       "Mxalloc mode 0)");
         return -1;
     }
+    stdl_sample_doubled = 0;
     if (dma_nearest_of_all(freq) == 0 && stdl_is_falcon()) {
         /*
          * A Falcon has no 6258Hz, and played at 12517 the buffer would
@@ -309,7 +313,10 @@ static int sample_start(const void *data, uint32_t bytes, int freq,
         data = up_buf;
         bytes = n;
         freq = stdl_dma_rates[1];
+        stdl_sample_doubled = 1;
     }
+    stdl_sample_base = (const int8_t *)data;
+    stdl_sample_bytes = bytes;
     stdl_dma_start(data, bytes,
                    (uint8_t)(stdl_dma_nearest(freq) | 0x80), /* mono */
                    repeat);

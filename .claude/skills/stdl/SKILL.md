@@ -1695,8 +1695,18 @@ first.
 - Sample effects: `STDL_PlaySample(buf, bytes, rate)` points the STE
   DMA at your buffer and the hardware reads it once - no ring, no
   refill, **no per-frame cost** (`STDL_PlaySampleLoop` for ambient
-  loops). Stop before freeing a playing buffer - the DMA reads it
-  live. The buffer must be in ST RAM, and `STDL_LoadWAV`'s is
+  loops). A game that mixes its own sound can loop a short buffer of
+  ST RAM with `STDL_PlaySampleLoop` and mix into it just ahead of where
+  the DMA reads, which `STDL_SamplePosition` gives: once a frame,
+  clear what was played since the last (so a late frame plays silence,
+  not the buffer again) and mix up to a lead ahead. A sound is then
+  heard a lead later, 41ms in `examples/mixahead.c` (MIXAHEAD), where
+  `STDL_OpenAudio`'s ring refills whole halves and holds one back up to
+  a half's length, 164ms at 12517Hz. Mix a channel at a time into
+  sums and clamp them after: summing every channel at each sample in
+  turn left MIXAHEAD's four channels behind the DMA on an STE.
+  Stop before freeing a playing buffer - the DMA reads it live. The
+  buffer must be in ST RAM, and `STDL_LoadWAV`'s is
   `malloc`'s: on a machine with TT-RAM or other alt-RAM, copy each
   sample into an `Mxalloc(len, 0)` block before playing it (one port
   played every effect from `STDL_LoadWAV`'s buffers and was silent on
@@ -1946,6 +1956,14 @@ What a program written against an older STDL changes to build against
 a newer one, newest release first. A release that changes a call
 already released says so here, with what a caller changes; the build
 finds every old use.
+
+### v1.36.0: where the DMA reads a sample
+
+New, with nothing to change: `STDL_SamplePosition`, the offset into the
+buffer `STDL_PlaySample` or `STDL_PlaySampleLoop` plays at which the DMA
+reads, for a program mixing into a buffer it loops. `examples/mixahead.c`
+(MIXAHEAD) shows it. `STDL_MakePattern` is an object of its own, so a
+program that draws sprite shapes and no patterned polygon links 9K less.
 
 ### v1.35.0: batched copies, sprite shapes, proportional fonts, and gcc 13
 

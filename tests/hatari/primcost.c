@@ -34,6 +34,7 @@
 static STDL_Surface *dst, *tsrc, *ksrc16, *ksrc32;
 static STDL_Tileset *tiles_plain, *tiles_masked;
 static STDL_Font font;
+static STDL_FontEx fontex;
 static STDL_Point pts[100];
 static uint8_t ptcols[100];
 static STDL_Span hsp[32], vsp[32];
@@ -93,6 +94,12 @@ static void op_chars(int i)
     for (k = 0; k < 10; k++) {
         STDL_DrawChar(dst, &font, 21 + k * 8, 50, s[k], 7);
     }
+}
+/* proportional and outlined: 10x10 cells, an advance of 9 */
+static void op_textex(int i)
+{
+    (void)i;
+    STDL_DrawTextEx(dst, &fontex, 21, 50, "SCORE 1234", 7);
 }
 /* an 8x8 font on its own grid: the movep path */
 static void op_text8(int i)
@@ -454,6 +461,36 @@ int main(void)
     for (k = 0; k < 96 * 8; k++) {
         font.bits[k] = (uint8_t)rnd();
     }
+    /* the same glyphs a pixel in from a 10x10 cell, outlined by the
+     * ring of pixels round them, as stdlconv's outline makes it */
+    fontex.font = font;
+    fontex.font.cw = 10;
+    fontex.font.ch = 10;
+    fontex.font.bytes_per_row = 2;
+    fontex.font.bits = calloc(96 * 10, 2);
+    fontex.outline = calloc(96 * 10, 2);
+    fontex.advance = malloc(96);
+    fontex.outline_col = 0;
+    for (k = 0; k < 96; k++) {
+        int r, rr;
+        uint16_t *gl = (uint16_t *)fontex.font.bits + k * 10;
+        uint16_t *ol = (uint16_t *)fontex.outline + k * 10;
+
+        fontex.advance[k] = 9;
+        for (r = 0; r < 8; r++) {
+            gl[r + 1] = (uint16_t)(font.bits[k * 8 + r] << 7);
+        }
+        for (r = 0; r < 10; r++) {
+            uint16_t ring = 0;
+
+            for (rr = r - 1; rr <= r + 1; rr++) {
+                if (rr >= 0 && rr < 10) {
+                    ring |= (uint16_t)(gl[rr] | gl[rr] << 1 | gl[rr] >> 1);
+                }
+            }
+            ol[r] = (uint16_t)(ring & ~gl[r] & 0xFFC0u);
+        }
+    }
     for (k = 0; k < 100; k++) {
         pts[k].x = (int16_t)(rnd() % 320);
         pts[k].y = (int16_t)(rnd() % 200);
@@ -490,6 +527,7 @@ int main(void)
         report("keyed blit 16x16 aligned", op_key16);
         report("keyed blit 32x32 aligned", op_key32);
         report("text 10 chars 8x8", op_text);
+        report("textex 10 chars 10x10 outlined", op_textex);
         report("drawchar x10 8x8", op_chars);
         report("text 10 chars 8x8 x=16", op_text8);
         report("drawchar x10 8x8 x=16", op_chars8);

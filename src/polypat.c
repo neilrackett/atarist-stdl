@@ -203,36 +203,6 @@ const uint32_t stdl_pp_lmasks[32] = {
 #define lmask stdl_pp_masks
 #define rmask (stdl_pp_masks + 16)
 
-void STDL_MakePattern(STDL_Pattern *p, uint8_t col0, uint8_t col1,
-                      uint16_t bits, int transparent)
-{
-    int r, k;
-
-    if (p == NULL) {
-        return;
-    }
-    for (r = 0; r < 4; r++) {
-        /* the row's four pixels, repeated across the group: pixel x
-         * is bit 15 - (x & 15), and x & 3 picks the nibble's bit */
-        const unsigned nib = (bits >> (12 - 4 * r)) & 0xFu;
-        const uint16_t w = (uint16_t)(nib | nib << 4 | nib << 8
-                                      | nib << 12);
-
-        for (k = 0; k < 4; k++) {
-            uint16_t v = 0;
-
-            if ((col0 >> k) & 1) {
-                v |= (uint16_t)~w;
-            }
-            if (!transparent && ((col1 >> k) & 1)) {
-                v |= w;
-            }
-            p->planes[r][k] = v;
-        }
-        p->mask[r] = transparent ? w : 0;
-    }
-}
-
 /* the first pixel row (or column) whose sample point is at or past
  * the 12.4 coordinate v: ceil(v / 16) */
 #define CEIL16(v) (((int)(v) + 15) >> 4)

@@ -1627,6 +1627,15 @@ void     stdl_dma_start(const void *data, uint32_t bytes,
 void     stdl_dma_stop(void);
 uint32_t stdl_dma_counter(void);
 
+/* What the DMA was pointed at for STDL_PlaySample and
+ * STDL_PlaySampleLoop, set by audio.c at each start: the block, its
+ * length, and 1 where it is a Falcon's copy of a 6258Hz sample at
+ * twice the caller's length (STDL_SamplePosition, samplepos.c). Host
+ * builds get them from the stubs. */
+extern const int8_t *stdl_sample_base;
+extern uint32_t stdl_sample_bytes;
+extern uint8_t stdl_sample_doubled;
+
 /* STDL_SetVoice with a loop count: `repeats` more passes, then the
  * voice ends; -1 until stopped. Exact while a step is no longer than
  * the loop (voice.c) */

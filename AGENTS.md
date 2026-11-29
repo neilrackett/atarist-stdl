@@ -90,6 +90,12 @@ and its advances and outline layer, `src/fontex.c`), drawn a glyph at a
 time through `STDL_DrawChar`, which left `text.c`, `drawchar.c` and the
 8-plane text as they were (that first version had grown planes8.o past
 `RESP_MAX` by 484 bytes). Extend a public struct by wrapping it.
+Tried and dropped since: a glyph and its outline in one pass, in C, each
+pixel of either written once. PRIMCOST's ten outlined 10x10 glyphs
+(`textex`) took 16.3ms against 12.8 on a plain ST, 2.93 against 1.62 on a
+TT, and 2.46 against 1.55 built by gcc 13 for the 68030 (Hatari, November
+2026): `stdl_glyph_rows` is assembly that writes two planes as a long, and
+the C wrote four words. A one-pass glyph would want assembly of its own.
 
 ## Verification expectations
 
@@ -220,6 +226,10 @@ time through `STDL_DrawChar`, which left `text.c`, `drawchar.c` and the
   program links, and in with the other source-art converters made
   all three ported games *smaller* while the library gained three
   APIs. Measure it - rebuild the games and compare the .TOS sizes.
+  `STDL_MakePattern` was in polypat.o, so a program drawing sprite shapes
+  through a pattern linked the patterned polygons' 9K for it; it is
+  `pattern.o` now (November 2026), and one port's 68030 build was 9K
+  smaller.
 - **A flag that changes mask handling has to reach the fast paths
   too.** blit.c's shortcuts bypass the mask entirely: whole-group
   `memcpy`, the `memset` that clears mask words, and every BLiTTER

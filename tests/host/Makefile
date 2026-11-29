@@ -49,7 +49,7 @@ TESTS   = test_pixel test_compose test_cursor test_assets test_planes \
           test_footprint test_indexed test_glyph test_vbl test_blit8 \
           test_underleak test_blitter test_dirty \
           test_voice test_ym test_tone test_sfx test_opl test_refresh \
-          test_wav test_mixer test_ring test_math test_palette test_music test_polygon test_polypat test_raster test_spritebatch test_blitrects test_textprop test_spriteshape test_fontconv test_responsive test_bank8conv \
+          test_wav test_mixer test_ring test_math test_palette test_music test_polygon test_polypat test_raster test_spritebatch test_blitrects test_textprop test_spriteshape test_samplepos test_fontconv test_responsive test_bank8conv \
           test_joystick
 
 all: $(TESTS)
@@ -72,7 +72,7 @@ test_music:     $(SRC)/music.c $(SRC)/ym.c $(SRC)/asset.c
 test_polygon:   $(SRC)/polygon.c
 # polygon.c too: the identity check draws with STDL_FillPolygon; and
 # surfacefrom.c for the borrowed block the guard check fills
-test_polypat:   $(SRC)/polypat.c $(SRC)/polygon.c $(SRC)/surfacefrom.c
+test_polypat:   $(SRC)/polypat.c $(SRC)/pattern.c $(SRC)/polygon.c $(SRC)/surfacefrom.c
 test_raster:    $(SRC)/raster.c $(SRC)/vbl.c
 test_spritebatch: $(SRC)/spritebatch.c
 # borrowed surfaces, two over one block
@@ -97,8 +97,8 @@ test_glyph:     $(SRC)/drawchar.c
 test_textprop:  $(SRC)/drawchar.c $(SRC)/fontex.c $(SRC)/asset.c
 # a bank of fonts stdlconv makes (fontconv.py, Pillow)
 test_fontconv:  $(SRC)/asset.c $(SRC)/fontex.c $(SRC)/drawchar.c
-# the patterns are polypat.c's
-test_spriteshape: $(SRC)/spriteshape.c $(SRC)/polypat.c $(SRC)/polygon.c
+# the patterns are pattern.c's
+test_spriteshape: $(SRC)/spriteshape.c $(SRC)/pattern.c
 test_underleak: $(SRC)/surfacefrom.c
 test_vbl:       $(SRC)/vbl.c
 test_blit8:     $(SRC)/blit8.c $(SRC)/surfacefrom.c
@@ -113,6 +113,8 @@ test_mixer:     $(SRC)/mixer.c $(SRC)/voice.c $(SRC)/vbl.c $(SRC)/wav.c \
                 $(SRC)/music.c $(SRC)/ym.c $(SRC)/asset.c
 # the ring device's refill, both paths, pumped by hand
 test_ring:      $(SRC)/ring.c $(SRC)/wav.c $(SRC)/asset.c
+# where the DMA reads a sample, from the fake counter
+test_samplepos: $(SRC)/samplepos.c
 test_sfx:       $(SRC)/ym.c $(SRC)/sfx.c
 # the joysticks: the IKBD's packets through event.c against a fake ACIA,
 # Xpad's own consumer against a provider's block made by Xpad's own

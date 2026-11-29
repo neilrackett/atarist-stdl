@@ -29,6 +29,8 @@ Other targets:
 | Target        | Builds                                                                                                |
 | ------------- | ----------------------------------------------------------------------------------------------------- |
 | `make cmini`  | `libstdl-cmini.a`, the library against libcmini's headers (below)                                   |
+| `make elf`    | `libstdl-elf.a`, the library built by gcc 13's ELF toolchain for a program built with it (below)     |
+| `make elfci`  | the same for the 68000 in `obj-elfci/`, where the toolkit has gcc 13: `make ci`'s check of it          |
 | `make sdl2`   | the SDL2 add-on, only when asked: `libstdl-sdl2.a`, `libstdl-sdl2-cmini.a` and `dist/SDL2DEMO.TOS` ([sdl2.md](sdl2.md)) |
 | `make sdl1`   | the experimental SDL1 add-on, only when asked: `libstdl-sdl1.a`, the SDL2 add-on's 68000 build it draws through, and SDL 1.2's own tests as `dist/S1*.TOS` ([sdl1.md](sdl1.md)) |
 | `make test`   | the host test suite, natively with ASan: no cross toolchain needed                                    |
@@ -69,6 +71,33 @@ m68k-atari-mint-gcc -o GAME.TOS objs... libstdl.a
 
 Either way, compile the game with STDL's `include/` on the include path,
 and a ported SDL 1.2 program with `include/compat` as well.
+
+## A program built with gcc 13 (`m68k-atari-mintelf`)
+
+The toolkit's image also has gcc 13.3, `m68k-atari-mintelf-gcc`, which
+writes ELF objects and links MiNTLib (there is no libcmini for it). A
+program built with it cannot link the archives above, which gcc 4.6
+writes in a.out, so `make elf` builds the same sources with it into
+`libstdl-elf.a`, its objects beside the others' as `*.elf.o`.
+`ELFFLAGS` is the program's choice of CPU, as its own objects have it:
+
+```
+STCMD_NO_TTY=1 stcmd make libstdl-elf.a ELFFLAGS="-m68020-60 -mtune=68030"
+m68k-atari-mintelf-gcc -m68020-60 -mtune=68030 -O2 -o GAME.TOS objs... libstdl-elf.a
+```
+
+- **For a TT or a Falcon only, `-m68020-60`**: 68030 code throughout,
+  the library's with the program's. Leave `ELFFLAGS` empty for a
+  program that must run on an ST as well.
+- **A change of `ELFFLAGS` wants `make elfclean`** first: objects newer
+  than their sources are not built again.
+- **The same sources, warning-free under both compilers.** Inline
+  assembler names a C symbol through `STDL_ASM_SYM` (stdl_internal.h),
+  which gives a.out's leading underscore or ELF's none from the
+  compiler's own prefix; the a.out objects are byte for byte as they
+  were without it.
+- One port links it: an engine of its own for a TT, built with gcc 13
+  for the 68030, over STDL's 640x480 screen in 16 colours.
 
 ## A 68020's multiply and divide in a 68000 program
 

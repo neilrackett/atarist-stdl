@@ -70,7 +70,10 @@ it calls.
   `STDL_SetPlaneBudget(2)` stops maintaining planes a game never uses (1.4x on
   a stock ST, 1.9x with a BLiTTER). Convex polygons, flat or pattern-filled
   (`STDL_FillPolygon`, `STDL_FillPolygonPattern`), for flat-shaded 3D, glenz
-  and dithered shading.
+  and dithered shading. Many copies in one call (`STDL_BlitRects`), a
+  sprite's shape in a colour or a dither for flashes and shadows
+  (`STDL_BlitSpriteShape`), and proportional, outlined fonts
+  (`STDL_FontEx`). See `examples/fxdemo.c`.
 - **Engine ports**: `STDL_BlitIndexed8` draws byte-per-pixel frames straight
   into the planes through a colour map, `STDL_CreateSurfaceFrom` wraps an
   engine's own framebuffers, and `STDL_BlitSurfaceEx` composes against a

@@ -91,6 +91,39 @@ void STDL_DrawText(STDL_Surface *dst, const STDL_Font *font,
 void STDL_DrawChar(STDL_Surface *dst, const STDL_Font *font,
                    int x, int y, int ch, uint8_t col);
 
+/*
+ * A font with more than cells: proportional, outlined or both. Its
+ * glyphs are an ordinary cell font's (`font`, cw at most 16, the glyph
+ * left in its cell), and with them:
+ *   advance      each glyph's advance in pixels, first to last, where
+ *                the pen moves on after it; a character outside the
+ *                range moves it nothing. NULL: cw each, as a cell font.
+ *   outline      a second layer laid out as font.bits, drawn under
+ *                each glyph in outline_col, glyph by glyph (a glyph's
+ *                outline may cover the glyph before it, never its own).
+ *                NULL: none.
+ * STDL_Font itself is as it was, so a font a program fills field by
+ * field is still a cell font. A program can fill one of these with its
+ * own tables, or load it from a bank (stdlconv font's prop and
+ * outline=COL); STDL_LoadFont reads the same chunk as a cell font.
+ * STDL_DrawTextEx draws each glyph through STDL_DrawChar - the outline
+ * then the glyph - so it clips, keeps the plane budget and draws on an
+ * 8-plane screen as that does. Its own object.
+ */
+typedef struct {
+    STDL_Font  font;
+    uint8_t   *advance;
+    uint8_t   *outline;
+    uint8_t    outline_col;
+} STDL_FontEx;
+
+STDL_FontEx *STDL_LoadFontEx(const char *bank, int id);
+void STDL_FreeFontEx(STDL_FontEx *font);
+void STDL_DrawTextEx(STDL_Surface *dst, const STDL_FontEx *font,
+                     int x, int y, const char *text, uint8_t col);
+/* How far STDL_DrawTextEx moves the pen over `text`. */
+int  STDL_TextWidthEx(const STDL_FontEx *font, const char *text);
+
 /* Load-time BMP reader: uncompressed 1/4/8bpp indexed BMPs with at
  * most 16 used colours (a one-off conversion, not a rendering
  * path; anything richer goes through stdlconv offline). */

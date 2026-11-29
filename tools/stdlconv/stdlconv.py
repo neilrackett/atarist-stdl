@@ -75,8 +75,14 @@ Subcommands:
         sprite:ID:FILE:framew=N[:key=N]
         tileset:ID:FILE:tile=WxH[:key=N]
         palette:ID:FILE            (palette taken from image)
-        font:ID:FILE:cell=WxH[:first=N][:last=N]
+        font:ID:FILE:cell=WxH[:first=N][:last=N][:prop][:outline=COL]
+             [:prop[:gap=N][:space=N]][:outline=COL]
       Images must already be <= 16 colours (use bmp16 first).
+      A font's prop makes it proportional: each glyph's advance is its
+      ink's (and outline's) width and gap pixels (1), an inkless one's
+      space (half the cell); outline=COL adds a layer one pixel round
+      each glyph's ink, drawn under it in colour COL (the cell must
+      leave it room).
       Pre-shifting happens on the ST at load (STDL_PRESHIFT).
 
       A TT's or a Falcon's 256 colours (STDL_RESPONSIVE_BANKS): a
@@ -736,16 +742,49 @@ def chunk_font(spec):
     if h < ch:
         die("font image shorter than cell height")
     bpr = (cw + 7) // 8
-    bits = bytearray()
-    for gl in range(last - first + 1):
-        for y in range(ch):
-            row = bytearray(bpr)
-            for x in range(cw):
-                if px[y * w + gl * cw + x] != 0:
-                    row[x // 8] |= 0x80 >> (x % 8)
-            bits += row
-    return CHUNK_FONT, (struct.pack(">HHBBH", cw, ch, first, last, bpr)
-                        + bytes(bits))
+    outline = spec.get("outline")
+    if outline is not None and not 0 <= outline <= 255:
+        die("outline= is a colour, 0-255")
+
+    def pack(cells):
+        out = bytearray()
+        for cell in cells:
+            for y in range(ch):
+                row = bytearray(bpr)
+                for x in range(cw):
+                    if cell[y][x]:
+                        row[x // 8] |= 0x80 >> (x % 8)
+                out += row
+        return out
+
+    ink = [[[px[y * w + gl * cw + x] != 0 for x in range(cw)]
+            for y in range(ch)] for gl in range(last - first + 1)]
+    # the outline: the eight pixels round the ink that are not ink
+    ring = []
+    for cell in ink:
+        ring.append([[not cell[y][x] and any(
+            cell[y + dy][x + dx]
+            for dy in (-1, 0, 1) for dx in (-1, 0, 1)
+            if 0 <= y + dy < ch and 0 <= x + dx < cw)
+            for x in range(cw)] for y in range(ch)])
+    payload = (struct.pack(">HHBBH", cw, ch, first, last, bpr)
+               + bytes(pack(ink)))
+    if spec.get("prop"):
+        gap, space = spec.get("gap", 1), spec.get("space", max(1, cw // 2))
+        adv = bytearray()
+        for gl, cell in enumerate(ink):
+            cols = [x for x in range(cw) for y in range(ch)
+                    if cell[y][x] or (outline is not None and ring[gl][y][x])]
+            a = max(cols) + 1 + gap if cols else space
+            if not 0 < a < 256:
+                die("a glyph's advance must be 1-255")
+            adv.append(a)
+        if len(adv) & 1:
+            adv.append(0)
+        payload += b"PROP" + bytes(adv)
+    if outline is not None:
+        payload += b"OUTL" + bytes([outline, 0]) + bytes(pack(ring))
+    return CHUNK_FONT, payload
 
 
 # ------------------------------------------------------------------
@@ -1856,7 +1895,8 @@ def parse_spec(text):
     for opt in parts[3:]:
         if "=" in opt:
             k, v = opt.split("=", 1)
-            if k in ("key", "framew", "first", "last"):
+            if k in ("key", "framew", "first", "last", "gap", "space",
+                     "outline"):
                 spec[k] = int(v)
             elif k in ("tile", "cell"):
                 a, b = v.split("x")
@@ -1869,8 +1909,13 @@ def parse_spec(text):
                 die("unknown option " + opt)
         elif opt == "low":
             spec["low"] = True
+        elif opt == "prop":
+            spec["prop"] = True
         else:
             die("unknown option " + opt)
+    if spec["type"] != "font" and any(k in spec for k in
+                                      ("prop", "gap", "space", "outline")):
+        die("prop, gap=, space= and outline= are for fonts")
     # art of up to 256 colours: the 8-plane chunk, or the ST's made
     # from it
     spec["deep"] = bool(spec.get("depth") or spec.get("low")

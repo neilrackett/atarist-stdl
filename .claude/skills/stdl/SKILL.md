@@ -86,6 +86,12 @@ tilesets, `STDL_TRANSPARENT`, the blit flags (UNDER, MARK) and
 work as on 4 planes, and `STDL_TRIPLEBUF` gives a third page there
 too (153.6K of ST RAM on a TT).
 
+**A program built with gcc 13** (`m68k-atari-mintelf-gcc`, ELF, MiNTLib
+only) links `libstdl-elf.a`: `stcmd make libstdl-elf.a
+ELFFLAGS="-m68020-60"` builds the same sources with it, for the CPU the
+program asks for (empty for one that must run on an ST).
+`docs/building.md` has the link.
+
 **A TT- or Falcon-only SDL2 port?** Use STDL's SDL2 add-on
 (`addons/sdl2/`, `docs/sdl2.md`), and the `stdl-sdl2` skill
 (`.claude/skills/stdl-sdl2/SKILL.md`), which covers it: SDL2's window,
@@ -165,7 +171,7 @@ the person who asked for the port, or work to plan for.
 | drawing pixel by pixel into a frame buffer (software 3D, raycasters, plasma, pixel effects) | slow in planar, and there is no chunky buffer: rewrite as fills, spans, polygons and point lists (Porting workflow, step 3). 250 points cost 11ms of a 20ms frame on a plain ST, so a full-screen per-pixel effect is a redesign |
 | rotation and scaling at run time (SDL_gfx, rotozoom) | not there: pre-render the frames at build time |
 | SDL_image (PNG, JPEG, TGA) | not there: convert offline with `stdlconv` - `bmp16` for an image `SDL_LoadBMP` reads, `bank` for sprites, tiles and fonts, `embed` to link a file into the program |
-| SDL_ttf | not there: bitmap fonts from a bank, drawn by `STDL_DrawText` (cells at most 16 pixels wide) |
+| SDL_ttf | not there: bitmap fonts from a bank, drawn by `STDL_DrawText` (cells at most 16 pixels wide), or proportional and outlined ones (`STDL_FontEx`, `STDL_DrawTextEx`; `stdlconv` font's `prop` and `outline=COL`) |
 | SDL_net, sockets | not there: no networking. Network play is cut, or kept for a mintlib build on a machine running MiNT and a network stack, outside STDL |
 | SDL_mixer | the shim (`include/compat/SDL_mixer.h`) plays `Mix_` chunks on STDL's voices (DMA sound: an STE or later) and `Mix_PlayMusic` as YM music (`stdlconv midi`, or `opm` for YM2151 logs). MOD, OGG and MP3 music have no path: re-score via MIDI. A plain ST has no sample playback: effects go silent there, or become YM effects (`STDL_PlaySfx`) |
 | threads, `SDL_AddTimer` | no threads; timer callbacks run only inside `SDL_Delay`. Drive the game from its main loop and `STDL_GetTicks` |
@@ -203,6 +209,7 @@ Full contract: `docs/format.md`. Never invent a different layout.
 | `STDL_XorVLine` (a few spans) | `STDL_XorVLine` x100+ (batch it instead) | one `STDL_*Line` call per column |
 | aligned blits (same `x & 15` phase) | `STDL_Line`, `STDL_Circle` (point batches underneath) | |
 | `STDL_BlitTile` (16px aligned) | masked blits (colour key) | any per-pixel loop |
+| `STDL_BlitRects` (many copies, one call) | | many small `STDL_BlitSurface` calls in a loop |
 | pre-shifted `STDL_BlitSprite` | `STDL_SetColourKey` (rebuilds mask) | `SDL_MapRGB` per frame |
 | `STDL_BlitIndexed8` (chunky frames at draw time) | | per-frame `STDL_SurfaceFromIndexed8` |
 | `STDL_BlitSurfaceEx` (baked frame, priority plane) | | hand-rolled planar sprite loops |
@@ -254,6 +261,25 @@ go in one `STDL_BlitSprites(spr, list, n, dst)` call, a list of
 Measured on a plain ST (SPRCOST): fourteen pre-shifted 16x16 bobs
 13.1ms one call each, 11.1ms batched; the same on an emulated STE,
 where sprites that short stay on the CPU (below).
+
+Many short copies between the same two surfaces - the cells that
+changed restored from a background of the game's own, a window copied
+out of a ring in its pieces - go in one `STDL_BlitRects(src, list, n,
+dst)` call, a list of `STDL_RectAt {sx, sy, w, h, x, y}`. What holds
+for the whole list (no key, no destination mask, no origins, four
+planes, no BLiTTER, blocks that do not meet) is asked once; each entry
+of whole groups inside both surfaces and the clip is a plain row copy,
+anything else is copied by `STDL_BlitSurface`, so the pixels are the
+same either way. Measured on a plain ST (SPRCOST): sixteen 16x16
+restores on group edges 8.87ms one call each, 5.12ms batched, where
+`STDL_DirtyRestore` puts back the same sixteen in 6.13ms. With a
+BLiTTER every entry goes to `STDL_BlitSurface`, which decides for the
+chip as it always has. In one port on Hatari's TT, its restores and
+view copies, mostly 16 rows high, went from about 3,760 cycles each
+to 2,180, and its drawing from 5.2s to 4.6s over a 222-frame battle.
+On a 68030 a call's set-up also refills a 256-byte instruction cache,
+so a loop of small calls costs more there than the instructions
+suggest: batch them.
 
 Pre-shifted sprites (`STDL_PRESHIFT`) cost 16x RAM and make
 unaligned sprites as cheap as aligned ones - on a plain ST. With a
@@ -553,6 +579,17 @@ what each way costs.
      damage flashes) -> `STDL_RemapSurface(s, map)` once per
      variant at load, then blit normally. There is no blit-time
      remap and there will not be one: see `docs/limits.md`
+   - a sprite's shape in one colour or a dither - a hit flash, a
+     shadow, a placement ghost, a screen door -> `STDL_BlitSpriteShape
+     (spr, frame, dst, x, y, &pat)`, the pattern from
+     `STDL_MakePattern`, with no remapped copy; a clip over part of
+     the sprite fills that part only (half built: its shape above a
+     line, `STDL_BlitSprite` below). CPU only, 4 planes
+   - proportional or outlined text -> `STDL_FontEx`, drawn by
+     `STDL_DrawTextEx` and measured by `STDL_TextWidthEx`: a cell
+     font's glyphs with an advance each and an outline layer in a
+     colour of its own, filled by the program or loaded with
+     `STDL_LoadFontEx` (`stdlconv` font `prop`, `outline=COL`)
    - text drawn a character at a time -> `STDL_DrawChar`, not a
      one-character string through `STDL_DrawText`
    - CGA `XOR` overlays -> `STDL_XorRect` / `STDL_XorVLine` /
@@ -1909,6 +1946,20 @@ What a program written against an older STDL changes to build against
 a newer one, newest release first. A release that changes a call
 already released says so here, with what a caller changes; the build
 finds every old use.
+
+### v1.35.0: batched copies, sprite shapes, proportional fonts, and gcc 13
+
+New, with nothing to change: `STDL_BlitRects` (many copies between two
+surfaces in one call), `STDL_BlitSpriteShape` (a sprite's shape through
+a pattern), `STDL_FontEx` with `STDL_DrawTextEx`, `STDL_TextWidthEx`,
+`STDL_LoadFontEx` and `STDL_FreeFontEx` (proportional and outlined
+text), `stdlconv`'s font options `prop`, `gap=`, `space=` and
+`outline=COL`, and `make elf` (`libstdl-elf.a`) for a program built
+with gcc 13's `m68k-atari-mintelf`. `examples/fxdemo.c` (FXDEMO) shows
+the three calls. `STDL_Font` is as it was: a program filling one field
+by field still has a cell font, and `STDL_LoadFont` reads a bank's
+proportional font as the cells it holds. `stdl_blit.h` now includes
+`stdl_draw.h`, which `stdl.h` included anyway.
 
 ### v1.34.0: 640x480 in 16 colours, and a Falcon's RGB lines 320 pixels
 

@@ -201,6 +201,14 @@ program moved off them changes its include path to this shim's.
   flashes. Do it once per variant at load time and blit the variants
   normally; there is deliberately no blit-time remap (`docs/limits.md`
   explains why planar data cannot do one cheaply).
+* **A sprite's shape in one colour** - a hit flash, a shadow, a ghost
+  where a building would go, a unit seen through a screen door:
+  `STDL_BlitSpriteShape(spr, frame, dst, x, y, &pat)` fills the
+  sprite's opaque pixels with a pattern from `STDL_MakePattern` (solid,
+  dithered, or transparent where its bits are set), so such an effect
+  needs no remapped copy of the art. A clip rectangle over part of the
+  sprite fills only that part: a thing half built is its shape above a
+  line and `STDL_BlitSprite` below it. CPU only, 4 planes only.
 * **Runtime asset decoding**: `STDL_PutGroup` writes one 16-pixel
   group (planes + mask) - for games that decode proprietary data
   files at load in a format nothing else matches;
@@ -384,6 +392,14 @@ or `pixels[y*pitch+x]` writes corrupt planar data. Rewrite:
 * load-time transforms (flips, remaps) -> `STDL_GetPixel` /
   `STDL_PutPixel` loops are acceptable off the hot path; a colour
   remap has a primitive, `STDL_RemapSurface`
+* **proportional or outlined text** -> an `STDL_FontEx`: a cell font's
+  glyphs with each glyph's advance and an outline layer drawn under
+  each glyph in a colour of its own, drawn by `STDL_DrawTextEx` and
+  measured by `STDL_TextWidthEx`. Fill one from your own tables, or
+  load one with `STDL_LoadFontEx` from a bank `stdlconv` made with the
+  font spec's `prop` and `outline=COL` (`docs/format.md` section 5).
+  `STDL_Font` is as it was, so fonts a program fills field by field
+  stay cell fonts.
 * **text drawn a character at a time** (status bars, scores, ported
   CGA console code) -> `STDL_DrawChar(dst, font, x, y, ch, col)`
   rather than assembling a one-character string for `STDL_DrawText`.
@@ -503,6 +519,19 @@ truncates colours to the low N bits rather than rejecting them. See
   positions and frames in one call, and `STDL_DirtyWholeGroups(1)`
   makes their restores plain copies of whole groups, where the scene
   allows it.
+* **Many short copies between two surfaces** - restoring the cells
+  that changed from a background of your own, or copying a window out
+  of a ring in its pieces: `STDL_BlitRects(src, list, n, dst)` copies
+  a list of `STDL_RectAt {sx, sy, w, h, x, y}` in one call, as one
+  `STDL_BlitSurface` an entry would. What holds for the whole list (no
+  key, no destination mask, no origins, four planes, no BLiTTER, blocks
+  that do not meet) is asked once, and each entry of whole groups
+  inside both surfaces and the clip is a plain row copy; any other is
+  handed to `STDL_BlitSurface`. Most of a short copy's cost was the
+  call: on a plain ST sixteen 16x16 restores on group edges take
+  8.87ms one call each and 5.12ms batched (SPRCOST); one port's
+  restores and view copies, 57 a frame on a TT, about 3,760 cycles
+  each and 2,180 batched (Hatari).
 * **Overlapping dirty-rect sprites** (testsprite-style erase/redraw)
   show tearing between overlapping sprites at ST frame rates; use
   `STDL_Dirty` restore or a back buffer for real games. The two

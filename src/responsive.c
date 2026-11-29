@@ -69,16 +69,16 @@ void stdl_resp_con2(void), stdl_resp_con5(void);
 __asm__(
 "    .text\n"
 "    .even\n"
-"    .globl _stdl_resp_con2\n"
-"_stdl_resp_con2:\n"
-"    st _stdl_resp_con_wrote\n"
-"    move.l _stdl_resp_con_old,-(%sp)\n"
+"    .globl " STDL_ASM_SYM(stdl_resp_con2) "\n"
+STDL_ASM_SYM(stdl_resp_con2) ":\n"
+"    st " STDL_ASM_SYM(stdl_resp_con_wrote) "\n"
+"    move.l " STDL_ASM_SYM(stdl_resp_con_old) ",-(%sp)\n"
 "    rts\n"
 "    .even\n"
-"    .globl _stdl_resp_con5\n"
-"_stdl_resp_con5:\n"
-"    st _stdl_resp_con_wrote\n"
-"    move.l _stdl_resp_con_old+4,-(%sp)\n"
+"    .globl " STDL_ASM_SYM(stdl_resp_con5) "\n"
+STDL_ASM_SYM(stdl_resp_con5) ":\n"
+"    st " STDL_ASM_SYM(stdl_resp_con_wrote) "\n"
+"    move.l " STDL_ASM_SYM(stdl_resp_con_old) "+4,-(%sp)\n"
 "    rts\n");
 
 static void resp_con_release(void)

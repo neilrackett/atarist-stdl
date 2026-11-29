@@ -113,6 +113,32 @@ static void op_bobs_batch(int i)
     STDL_BlitSprites(bob, bobs, 14, dst);
 }
 
+/* sixteen 16x16 restores on group edges, from the background to the
+ * page: one STDL_BlitSurface each, or one STDL_BlitRects */
+static STDL_RectAt rects[16];
+static void op_rects_single(int i)
+{
+    int k;
+
+    (void)i;
+    for (k = 0; k < 16; k++) {
+        STDL_Rect r, d;
+
+        r.x = rects[k].sx;
+        r.y = rects[k].sy;
+        r.w = rects[k].w;
+        r.h = rects[k].h;
+        d.x = rects[k].x;
+        d.y = rects[k].y;
+        STDL_BlitSurface(bg, &r, dst, &d);
+    }
+}
+static void op_rects_batch(int i)
+{
+    (void)i;
+    STDL_BlitRects(bg, rects, 16, dst);
+}
+
 /* one large rectangle at an odd x: a ball and its shadow */
 static void op_dirty_big(int i)
 {
@@ -353,6 +379,16 @@ static void restore_cases(int subset)
                     odd ? "x&15=5" : "aligned");
             report(label, op_restore);
         }
+    }
+    if (!subset) {
+        for (k = 0; k < 16; k++) {
+            rects[k].sx = rects[k].x = (int16_t)(16 + (k & 3) * 64);
+            rects[k].sy = rects[k].y = (int16_t)(13 + (k >> 2) * 44);
+            rects[k].w = 16;
+            rects[k].h = 16;
+        }
+        report("restores 16 x 16x16 aligned single", op_rects_single);
+        report("restores 16 x 16x16 aligned batch", op_rects_batch);
     }
     if (!subset && STDL_DirtyInit(bg, 32) == 0) {
         report("dirty 16 x 16x16", op_dirty);

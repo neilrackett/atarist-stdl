@@ -48,7 +48,8 @@ LIBSRCS = src/video.c src/surface.c src/draw.c src/blit.c \
           src/spritebatch.c src/responsive.c src/planes8.c src/planes8ex.c \
           src/planes8tile.c src/asset8.c src/tall4.c src/tallst.c src/wide4.c \
           src/hz38400.c src/rowcopy.c src/planes8row.c src/overlap.c \
-          src/overlap4.c src/overlap8.c src/banner.c
+          src/overlap4.c src/overlap8.c src/banner.c src/blitrects.c \
+          src/spriteshape.c src/fontex.c
 # Objects live under obj/, mirroring each source's own path. Sources
 # now come from two places, this repo and the xpad submodule, and
 # building beside the source would drop .o files inside lib/xpad. The
@@ -70,7 +71,7 @@ EXAMPLES = dist/TBITMAP.TOS dist/GRAYWIN.TOS dist/TESTWIN.TOS \
            dist/MUSICVU.TOS dist/POLYDEMO.TOS dist/PATDEMO.TOS \
            dist/RASTERS.TOS dist/RESPDEMO.TOS dist/OVHOST.TOS \
            dist/STARTER.TOS dist/JOYBOXES.TOS dist/MULDIV.TOS \
-           dist/WIDEDEMO.TOS dist/TSPRITEW.TOS
+           dist/WIDEDEMO.TOS dist/TSPRITEW.TOS dist/FXDEMO.TOS
 
 # Pinned, not left to ordering: a rule added above this one would
 # silently become the default goal, and `make` would then build
@@ -299,6 +300,18 @@ examples/assets/STARTER.BNK: $(STARTER_ART) tools/stdlconv/stdlconv.py
 	    sprite:2:examples/art/hero.png:framew=16:key=0 \
 	    font:3:examples/art/font.png:cell=8x8:first=32
 
+# FXDEMO's bank, the same way: the starter's art, and fxfont.png (the
+# starter's glyphs in 10x10 cells, a pixel in from each edge, so that
+# an outline fits) as a proportional font with an outline in colour 0
+fxdemo-art: examples/assets/FXDEMO.BNK
+
+examples/assets/FXDEMO.BNK: examples/art/tiles.png examples/art/hero.png \
+                            examples/art/fxfont.png tools/stdlconv/stdlconv.py
+	$(STDLCONV) bank $@ palette:0:examples/art/tiles.png \
+	    tileset:1:examples/art/tiles.png:tile=16x16 \
+	    sprite:2:examples/art/hero.png:framew=16:key=0 \
+	    font:3:examples/art/fxfont.png:cell=10x10:first=32:prop:gap=0:space=5:outline=0
+
 examples/assets/DEMO.STM: examples/assets/DEMO.MID tools/stdlconv/stdlconv.py
 	$(STDLCONV) midi $< $@
 
@@ -329,8 +342,8 @@ $(OBJDIR)/version.h: FORCE
 	    '$(if $(STDL_VERSION), $(STDL_VERSION))' > $@.tmp; \
 	 cmp -s $@.tmp $@ || mv $@.tmp $@; rm -f $@.tmp
 FORCE:
-$(OBJDIR)/src/banner.o $(OBJDIR)/src/banner.cmini.o: $(OBJDIR)/version.h
-$(OBJDIR)/src/banner.o $(OBJDIR)/src/banner.cmini.o: \
+$(OBJDIR)/src/banner.o $(OBJDIR)/src/banner.cmini.o $(OBJDIR)/src/banner.elf.o: $(OBJDIR)/version.h
+$(OBJDIR)/src/banner.o $(OBJDIR)/src/banner.cmini.o $(OBJDIR)/src/banner.elf.o: \
     CFLAGS += -include $(OBJDIR)/version.h
 
 # for size, in every program asking for the colour: the 8-plane blit
@@ -338,7 +351,7 @@ $(OBJDIR)/src/banner.o $(OBJDIR)/src/banner.cmini.o: \
 # whose loops come out the same but for the count (1,524 bytes, 1,808
 # at -O2); and a bank's 8-plane art, loaded once (2,088 against 2,456)
 SIZE_OBJS = planes8ex planes8tile asset8 overlap overlap4 overlap8
-$(foreach o,$(SIZE_OBJS),$(OBJDIR)/src/$(o).o $(OBJDIR)/src/$(o).cmini.o): \
+$(foreach o,$(SIZE_OBJS),$(OBJDIR)/src/$(o).o $(OBJDIR)/src/$(o).cmini.o $(OBJDIR)/src/$(o).elf.o): \
     CFLAGS += -Os
 
 # libcmini variant, what a game links unless it needs mintlib
@@ -366,6 +379,42 @@ $(CMINILIB): $(CMINIOBJS)
 $(OBJDIR)/%.cmini.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -I$(CMINI)/include -c -o $@ $<
+
+# gcc 13's ELF toolchain (m68k-atari-mintelf-, MiNTLib only), for a
+# program built with it: the same sources into an archive of their own.
+# ELFFLAGS is the program's choice of CPU, as its own objects have it
+# (-m68020-60 for a TT or a Falcon only); a change to it wants a
+# `make elfclean`, as objects newer than their sources are not rebuilt.
+#
+#   STCMD_NO_TTY=1 stcmd make libstdl-elf.a ELFFLAGS="-m68020-60"
+#   m68k-atari-mintelf-gcc -m68020-60 -o P.TOS objs... libstdl-elf.a
+ELFCROSS    ?= m68k-atari-mintelf-
+ELFFLAGS    ?=
+ELFLIB       = libstdl-elf.a
+ELFOBJS      = $(patsubst %.c,$(OBJDIR)/%.elf.o,$(LIBSRCS))
+
+elf: $(ELFLIB)
+
+$(ELFLIB): $(ELFOBJS)
+	$(ELFCROSS)ar rcs $@ $(ELFOBJS)
+
+$(OBJDIR)/%.elf.o: %.c
+	@mkdir -p $(dir $@)
+	$(ELFCROSS)gcc $(CFLAGS) $(ELFFLAGS) -c -o $@ $<
+
+elfclean:
+	rm -f $(ELFLIB) $(ELFOBJS) $(ELFOBJS:.o=.d)
+
+# For `make ci`: the ELF archive, for the 68000, where the toolkit has gcc
+# 13 (the maintainer's fork of atarist-toolkit-docker does; upstream's may
+# not), so that a change it does not compile under is caught. In a folder
+# of its own, obj-elfci, so that a program's own ELF build (its ELFFLAGS)
+# is left as it was.
+elfci:
+	@if command -v $(ELFCROSS)gcc >/dev/null 2>&1; then \
+	    $(MAKE) OBJDIR=obj-elfci ELFLIB=obj-elfci/libstdl-elf.a ELFFLAGS= \
+	        obj-elfci/libstdl-elf.a; \
+	else echo "no $(ELFCROSS)gcc here: the ELF archive is not built"; fi
 
 dist/TBITMAP.TOS: examples/testbitmap.c $(LIB)
 	$(CC) $(CFLAGS) -Iinclude/compat -o $@ $< $(LIB) && $(STRIP) $@
@@ -444,6 +493,8 @@ dist/RESPDEMO.TOS: examples/respdemo.c $(LIB)
 	$(CC) $(CFLAGS) -o $@ $< $(LIB) && $(STRIP) $@
 dist/WIDEDEMO.TOS: examples/widedemo.c $(LIB)
 	$(CC) $(CFLAGS) -o $@ $< $(LIB) && $(STRIP) $@
+dist/FXDEMO.TOS: examples/fxdemo.c $(LIB)
+	$(CC) $(CFLAGS) -o $@ $< $(LIB) && $(STRIP) $@
 dist/OPLDEMO.TOS: examples/opldemo.c $(LIB)
 	$(CC) $(CFLAGS) -Iinclude/compat -o $@ $< $(LIB) && $(STRIP) $@
 
@@ -464,7 +515,7 @@ dist/MULDIV.TOS: examples/muldiv.c $(LIB) $(ARITH020)
 	$(CC) $(CFLAGS) -o $@ $< $(STDL_ARITH020) $(LIB) && $(STRIP) $@
 
 # The generated header dependencies, if any objects exist yet.
--include $(LIBOBJS:.o=.d) $(CMINIOBJS:.o=.d) $(STATSOBJS:.o=.d) \
+-include $(LIBOBJS:.o=.d) $(CMINIOBJS:.o=.d) $(ELFOBJS:.o=.d) $(STATSOBJS:.o=.d) \
          $(OVHOST_OBJ:.o=.d) $(OBJDIR)/src/arith020.d
 
 # The SDL2 add-on's targets (`make sdl2`), which nothing above builds:
@@ -496,6 +547,7 @@ ci:
 	$(STCMD) make cmini
 	$(STCMD) make sdl2
 	$(STCMD) make sdl1
+	$(STCMD) make elfci
 	$(MAKE) bundle
 
 # The example binaries and the assets they load, in one zip for the
@@ -529,5 +581,5 @@ clean:
 run-%:
 	hatari --machine ste --memsize 4 --fast-boot on dist/$*.TOS
 
-.PHONY: sizecheck libcallcheck ovhostcheck all clean assets starter-art test \
+.PHONY: sizecheck libcallcheck ovhostcheck all clean assets starter-art fxdemo-art test elf elfclean elfci \
         cmini bundle ci

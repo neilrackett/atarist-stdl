@@ -70,9 +70,11 @@ void *stdl_fopen_ci(const char *path, const char *mode)
 }
 
 /* Find chunk (type, id) in a bank and return its payload, malloc'd.
- * id -1 matches the first chunk of the type. */
-static uint8_t *load_chunk(const char *bank, int type, int id,
-                           uint32_t *out_len)
+ * id -1 matches the first chunk of the type. Internal, not static: a
+ * loader in an object of its own (fontex.c) reads its chunk with it. */
+#define load_chunk stdl_load_chunk
+uint8_t *load_chunk(const char *bank, int type, int id,
+                    uint32_t *out_len)
 {
     FILE *f = stdl_fopen_ci(bank, "rb");
     uint8_t head[8];

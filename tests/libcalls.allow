@@ -18,6 +18,7 @@ asset.o STDL_LoadFont __mulsi3 1            # glyph bytes
 asset.o STDL_LoadSprite __mulsi3 1          # frame bytes
 asset.o STDL_LoadSurface __mulsi3 1         # plane bytes
 asset.o STDL_LoadTileset __mulsi3 1         # tile bytes
+fontex.o STDL_LoadFontEx __mulsi3 1        # glyph bytes, as STDL_LoadFont's
 bmp.o STDL_LoadBMP __mulsi3 2               # row and image size
 mixer.o Mix_LoadWAV __muldi3 1              # rate conversion length
 mixer.o Mix_LoadWAV __mulsi3 1

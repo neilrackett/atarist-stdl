@@ -149,6 +149,24 @@ definition: `STDL_BlitTile` rounds x down to a group boundary.
 glyph-major: all rows of glyph n, then glyph n+1. `bytes_per_row =
 (cw + 7) / 8`. Cell width is limited to 16 pixels.
 
+A font chunk is `u16 cw, u16 ch, u8 first, u8 last, u16 bytes_per_row`
+and the glyph rows. After them it may carry, in this order, sections
+that `STDL_LoadFontEx` reads and `STDL_LoadFont` and every older
+library leave alone:
+
+```
+"PROP"  u8 advance[last - first + 1], a zero byte if that is odd
+"OUTL"  u8 outline colour, u8 0, the outline layer: rows laid out
+        as the glyphs'
+```
+
+A glyph's advance is where the pen moves after it; the outline layer
+is drawn under each glyph in its colour (`STDL_FontEx`,
+`stdl_asset.h`). `stdlconv bank`'s `font` spec writes them with
+`prop` (advances from each glyph's ink and outline, and `gap=`, or
+`space=` for a glyph with no ink) and `outline=COL` (the eight pixels
+round the ink that are not ink).
+
 ## 6. Asset bank container (`stdlconv bank`)
 
 ```

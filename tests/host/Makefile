@@ -49,7 +49,7 @@ TESTS   = test_pixel test_compose test_cursor test_assets test_planes \
           test_footprint test_indexed test_glyph test_vbl test_blit8 \
           test_underleak test_blitter test_dirty \
           test_voice test_ym test_tone test_sfx test_opl test_refresh \
-          test_wav test_mixer test_ring test_math test_palette test_music test_polygon test_polypat test_raster test_spritebatch test_responsive test_bank8conv \
+          test_wav test_mixer test_ring test_math test_palette test_music test_polygon test_polypat test_raster test_spritebatch test_blitrects test_textprop test_spriteshape test_fontconv test_responsive test_bank8conv \
           test_joystick
 
 all: $(TESTS)
@@ -75,6 +75,8 @@ test_polygon:   $(SRC)/polygon.c
 test_polypat:   $(SRC)/polypat.c $(SRC)/polygon.c $(SRC)/surfacefrom.c
 test_raster:    $(SRC)/raster.c $(SRC)/vbl.c
 test_spritebatch: $(SRC)/spritebatch.c
+# borrowed surfaces, two over one block
+test_blitrects: $(SRC)/blitrects.c $(SRC)/surfacefrom.c
 # the responsive screens, and the bank of 8-plane art bank8conv.py
 # makes with stdlconv (Pillow)
 RESP_SRCS = $(addprefix $(SRC)/,responsive.c planes8.c planes8ex.c \
@@ -92,6 +94,11 @@ test_compose:   $(SRC)/bmp.c $(SRC)/degas.c $(SRC)/asset.c
 test_cursor:    $(SRC)/cursor.c
 test_assets:    $(SRC)/bmp.c $(SRC)/asset.c $(SRC)/degas.c
 test_glyph:     $(SRC)/drawchar.c
+test_textprop:  $(SRC)/drawchar.c $(SRC)/fontex.c $(SRC)/asset.c
+# a bank of fonts stdlconv makes (fontconv.py, Pillow)
+test_fontconv:  $(SRC)/asset.c $(SRC)/fontex.c $(SRC)/drawchar.c
+# the patterns are polypat.c's
+test_spriteshape: $(SRC)/spriteshape.c $(SRC)/polypat.c $(SRC)/polygon.c
 test_underleak: $(SRC)/surfacefrom.c
 test_vbl:       $(SRC)/vbl.c
 test_blit8:     $(SRC)/blit8.c $(SRC)/surfacefrom.c
@@ -137,7 +144,7 @@ run: $(TESTS)
 
 clean:
 	rm -f $(TESTS)
-	rm -rf test_bank8conv.dir
+	rm -rf test_bank8conv.dir test_fontconv.dir
 	rm -rf *.dSYM
 
 .PHONY: all run clean

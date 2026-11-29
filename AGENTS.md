@@ -58,6 +58,39 @@ console, unless `STDL_UseBanner(0)` came first.
   `STDL_UseBanner(0)`, seen on Hatari's STE and TT.
 - The line's text is the maintainer's.
 
+**The ELF archive** (`make elf`, `libstdl-elf.a`, November 2026): the
+same sources built by gcc 13's `m68k-atari-mintelf-gcc` for a program
+built with it, which cannot link gcc 4.6's a.out archives.
+- **Inline assembler names C symbols through `STDL_ASM_SYM`**
+  (stdl_internal.h): `"jsr " STDL_ASM_SYM(stdl_ikbd_process)` is
+  `_stdl_ikbd_process` in a.out and `stdl_ikbd_process` in ELF, from
+  gcc's own `__USER_LABEL_PREFIX__`. Written with the underscore, a
+  label or a reference assembles in both and links in neither: the ELF
+  archive then had `_stdl_ikbd_process` undefined and
+  `_stdl_ikbd_handler` defined beside the C names. `nm -u` on the
+  archive lists any that come back.
+- **Checked both ways when it went in**: the 116 names in event.c,
+  overscan.c, raster.c and responsive.c, through the macro, left their
+  a.out objects (and overscan_host.o) byte for byte as they were, and
+  gcc 13 built the archive with no warning under the Makefile's own
+  `-Wall -Wextra`.
+- **`all` and the release build the a.out archives only**; a program
+  that wants this one builds it (`ELFFLAGS` for its CPU). `make ci` checks
+  that it still compiles (`elfci`: for the 68000, in `obj-elfci/`, so a
+  program's own ELF objects are left alone) where the toolkit has gcc 13,
+  and says it skipped where it has not, as upstream's toolkit may not.
+
+**A public struct takes no new fields** (November 2026). Proportional
+and outlined text first went into `STDL_Font` as three fields at its
+end, NULL meaning a cell font; `test_pixel`'s text test then failed,
+as it fills a font on the stack field by field and the new fields held
+whatever the stack did. A port may do the same, and no build catches
+it. So the extras are a type of their own, `STDL_FontEx` (a cell font
+and its advances and outline layer, `src/fontex.c`), drawn a glyph at a
+time through `STDL_DrawChar`, which left `text.c`, `drawchar.c` and the
+8-plane text as they were (that first version had grown planes8.o past
+`RESP_MAX` by 484 bytes). Extend a public struct by wrapping it.
+
 ## Verification expectations
 
 - **Pixel paths first**: `make test` (native clang + ASan, no

@@ -133,26 +133,26 @@ void stdl_rast_count(void);
 __asm__(
 "    .text\n"
 "    .even\n"
-"    .globl _stdl_rast_isr1\n"
-"_stdl_rast_isr1:\n"
+"    .globl " STDL_ASM_SYM(stdl_rast_isr1) "\n"
+STDL_ASM_SYM(stdl_rast_isr1) ":\n"
 "    movem.l %a0-%a1,-(%sp)\n"
-"    move.l _stdl_rast_ptr,%a0\n"
-"    move.w _stdl_rast_reg1,%a1\n"
+"    move.l " STDL_ASM_SYM(stdl_rast_ptr) ",%a0\n"
+"    move.w " STDL_ASM_SYM(stdl_rast_reg1) ",%a1\n"
 "    move.w (%a0)+,(%a1)\n"
-"    move.l %a0,_stdl_rast_ptr\n"
+"    move.l %a0," STDL_ASM_SYM(stdl_rast_ptr) "\n"
 "    movem.l (%sp)+,%a0-%a1\n"
 "    move.b #0xFE,0xfffffa0f.w\n"   /* Timer B's in-service bit */
 "    rte\n"
 "    .even\n"
-"    .globl _stdl_rast_isr2\n"
-"_stdl_rast_isr2:\n"
+"    .globl " STDL_ASM_SYM(stdl_rast_isr2) "\n"
+STDL_ASM_SYM(stdl_rast_isr2) ":\n"
 "    movem.l %a0-%a1,-(%sp)\n"
-"    move.l _stdl_rast_ptr,%a0\n"
-"    move.w _stdl_rast_reg1,%a1\n"
+"    move.l " STDL_ASM_SYM(stdl_rast_ptr) ",%a0\n"
+"    move.w " STDL_ASM_SYM(stdl_rast_reg1) ",%a1\n"
 "    move.w (%a0)+,(%a1)\n"
-"    move.w _stdl_rast_reg2,%a1\n"
+"    move.w " STDL_ASM_SYM(stdl_rast_reg2) ",%a1\n"
 "    move.w (%a0)+,(%a1)\n"
-"    move.l %a0,_stdl_rast_ptr\n"
+"    move.l %a0," STDL_ASM_SYM(stdl_rast_ptr) "\n"
 "    movem.l (%sp)+,%a0-%a1\n"
 "    move.b #0xFE,0xfffffa0f.w\n"
 "    rte\n"
@@ -164,12 +164,12 @@ __asm__(
  * handlers above miss now and then by a few dozen cycles.
  */
 "    .even\n"
-"    .globl _stdl_rast_isr0\n"
-"_stdl_rast_isr0:\n"
+"    .globl " STDL_ASM_SYM(stdl_rast_isr0) "\n"
+STDL_ASM_SYM(stdl_rast_isr0) ":\n"
 "    move.l %a0,-(%sp)\n"
-"    move.l _stdl_rast_ptr,%a0\n"
+"    move.l " STDL_ASM_SYM(stdl_rast_ptr) ",%a0\n"
 "    move.w (%a0)+,0xffff8240.w\n"
-"    move.l %a0,_stdl_rast_ptr\n"
+"    move.l %a0," STDL_ASM_SYM(stdl_rast_ptr) "\n"
 "    move.l (%sp)+,%a0\n"
 "    move.b #0xFE,0xfffffa0f.w\n"
 "    rte\n"
@@ -182,13 +182,13 @@ __asm__(
  */
 #define RAST_ISR0K(k, reg) \
 "    .even\n" \
-"    .globl _stdl_rast_isr0_" #k "\n" \
-"_stdl_rast_isr0_" #k ":\n" \
+"    .globl " STDL_ASM_SYM(stdl_rast_isr0_) #k "\n" \
+STDL_ASM_SYM(stdl_rast_isr0_) #k ":\n" \
 "    move.l %a0,-(%sp)\n" \
-"    move.l _stdl_rast_ptr,%a0\n" \
+"    move.l " STDL_ASM_SYM(stdl_rast_ptr) ",%a0\n" \
 "    move.w (%a0)+,0xffff8240.w\n" \
 "    move.w (%a0)+," reg ".w\n" \
-"    move.l %a0,_stdl_rast_ptr\n" \
+"    move.l %a0," STDL_ASM_SYM(stdl_rast_ptr) "\n" \
 "    move.l (%sp)+,%a0\n" \
 "    move.b #0xFE,0xfffffa0f.w\n" \
 "    rte\n"
@@ -202,17 +202,17 @@ RAST_ISR0K(13, "0xffff825a") RAST_ISR0K(14, "0xffff825c")
 RAST_ISR0K(15, "0xffff825e")
 /* a TT's frame counted: one an event */
 "    .even\n"
-"    .globl _stdl_rast_count\n"
-"_stdl_rast_count:\n"
-"    addq.w #1,_stdl_rast_events\n"
+"    .globl " STDL_ASM_SYM(stdl_rast_count) "\n"
+STDL_ASM_SYM(stdl_rast_count) ":\n"
+"    addq.w #1," STDL_ASM_SYM(stdl_rast_events) "\n"
 "    move.b #0xFE,0xfffffa0f.w\n"
 "    rte\n"
 /* Timer C prefix: TOS's handler opened to Timer B, as overscan.c's */
 "    .even\n"
-"    .globl _stdl_rast_tc\n"
-"_stdl_rast_tc:\n"
+"    .globl " STDL_ASM_SYM(stdl_rast_tc) "\n"
+STDL_ASM_SYM(stdl_rast_tc) ":\n"
 "    move.w #0x2500,%sr\n"
-"    move.l _stdl_rast_oldtc,-(%sp)\n"
+"    move.l " STDL_ASM_SYM(stdl_rast_oldtc) ",-(%sp)\n"
 "    rts\n"
 );
 #define ISR1  ((uint32_t)(uintptr_t)stdl_rast_isr1)

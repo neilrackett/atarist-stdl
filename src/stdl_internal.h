@@ -15,6 +15,15 @@
 #include <string.h>             /* stdl_be_words */
 #include <stdl/stdl.h>
 
+/* A C symbol's name inside inline assembler, as a string: with a.out's
+ * leading underscore (gcc 4.6's m68k-atari-mint), without it in ELF
+ * (gcc 13's m68k-atari-mintelf), from the compiler's own prefix, so
+ * one source assembles for both. STDL_ASM_SYM(stdl_x) is "_stdl_x"
+ * there and "stdl_x" here. */
+#define STDL_STR_(x)        #x
+#define STDL_STR(x)         STDL_STR_(x)
+#define STDL_ASM_SYM(name)  STDL_STR(__USER_LABEL_PREFIX__) #name
+
 #ifdef __m68k__
 #define STDL_HZ200      (*(volatile uint32_t *)0x4BAUL)
 #define STDL_FRCLOCK    (*(volatile uint32_t *)0x466UL)
@@ -1685,6 +1694,10 @@ typedef void (*stdl_poly_fn)(STDL_Surface *d, const STDL_Point *pts, int n,
 #define CHUNK_SPRITE     3
 #define CHUNK_TILESET    4
 #define CHUNK_FONT       5
+/* a bank's chunk (type, id; id -1 the first of the type), malloc'd,
+ * its length in *out_len; NULL with the error set (asset.c) */
+uint8_t *stdl_load_chunk(const char *bank, int type, int id,
+                         uint32_t *out_len);
 #define CHUNK_SURFACE8   6      /* its own art, or planes 4-7 over the
                                    4-plane chunk of the same id      */
 #define CHUNK_SPRITE8    7      /* a frame width, then a surface8     */

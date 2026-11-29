@@ -146,9 +146,9 @@ void stdl_ikbd_handler(void);
 #ifdef __m68k__
 __asm__(
     "\t.text\n"
-    "_stdl_ikbd_handler:\n"
+    STDL_ASM_SYM(stdl_ikbd_handler) ":\n"
     "\tmovem.l %d0-%d1/%a0-%a1,-(%sp)\n"
-    "\tjsr _stdl_ikbd_process\n"
+    "\tjsr " STDL_ASM_SYM(stdl_ikbd_process) "\n"
     "\tmovem.l (%sp)+,%d0-%d1/%a0-%a1\n"
     "\trts\n");
 #else

@@ -20,6 +20,7 @@ extern "C" {
 #endif
 
 #include <stdl/stdl_types.h>
+#include <stdl/stdl_draw.h>  /* STDL_Pattern, for STDL_BlitSpriteShape */
 
 /*
  * SDL 1.2 semantics: srcrect NULL = whole source, dstrect NULL =
@@ -88,6 +89,40 @@ void STDL_BlitSprite(STDL_Sprite *spr, int frame, STDL_Surface *dst,
 typedef struct { int16_t x, y; uint16_t frame; } STDL_SpriteAt;
 void STDL_BlitSprites(STDL_Sprite *spr, const STDL_SpriteAt *at,
                       int count, STDL_Surface *dst);
+
+/*
+ * Many rectangles from one surface to another: each entry copied as
+ * STDL_BlitSurface would copy srcrect {sx, sy, w, h} to x, y, in list
+ * order (the clipped rectangles are not written back). What holds for
+ * the whole list is asked once - no colour key, no destination mask,
+ * no origins, four planes, no BLiTTER to hand anything to, and two
+ * surfaces over blocks that do not meet - and then each entry of whole
+ * groups (sx, x and w multiples of 16) wholly inside both surfaces and
+ * the destination's clip is a plain row copy, without the call's fixed
+ * cost; any other entry is copied by STDL_BlitSurface. For a list of
+ * restores of what changed, or a window copied out of a ring in its
+ * pieces, where most of a short copy's cost was the call. Returns 0,
+ * or -1 with STDL_GetError set. Its own object.
+ */
+typedef struct { int16_t sx, sy; uint16_t w, h; int16_t x, y; } STDL_RectAt;
+/*
+ * A sprite's shape - its opaque pixels - filled with a pattern
+ * (STDL_MakePattern, stdl_draw.h) instead of drawn in its colours: a
+ * hit flash or a shadow (a solid pattern), a ghost or a unit seen
+ * through a screen door (a transparent checker), without a recoloured
+ * copy of the art for each. Placed and clipped as STDL_BlitSprite
+ * places it, the pattern anchored to the surface as a polygon's is; a
+ * clip rectangle over part of the sprite fills only that part, so a
+ * thing half built is its shape above a line and its sprite below.
+ * The planes the budget keeps are written, and a masked destination's
+ * drawn pixels become opaque. CPU only, in C: an effect for a few
+ * sprites a frame. 4 planes only: on an 8-plane surface it sets the
+ * error and draws nothing. Its own object.
+ */
+void STDL_BlitSpriteShape(STDL_Sprite *spr, int frame, STDL_Surface *dst,
+                          int x, int y, const STDL_Pattern *pat);
+int STDL_BlitRects(STDL_Surface *src, const STDL_RectAt *at, int count,
+                   STDL_Surface *dst);
 /* Onto an 8-plane surface (stdl_responsive.h) a 4-plane tile draws in
  * colours 0-15; an 8-plane tile onto a 4-plane surface sets the error
  * and draws nothing. */

@@ -1240,6 +1240,63 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
   take most of that off sprite-heavy scenes. Measured in Hatari
   only - parked 2026-09-03 with the numbers above, worth revisiting
   when a port with a border open shows it.
+- **Possible future improvements one port has shown the need for**
+  (November 2026, measured while one port's scrolling and drawing were
+  made faster for v1.36.1). That port does without each of them or
+  works round it in its own code, so none was worth the library's bytes
+  and measuring for it alone. A second port that hits the same wall is
+  the case for building it here; the numbers below say what to expect.
+  Hatari, cycle-exact, TOS 2.06.
+  - **One BLiTTER pass for every copy of whole groups.** v1.36.1 copies
+    whole groups with no mask in one pass of every plane's words
+    (`visible_whole`, blitter.c) only onto the shown screen of a
+    single-buffered program; anywhere else a same-phase copy is still
+    four plane passes. On an STE the single pass took a 208x160 window
+    from 9.2ms to 5.9, and the same copy off the screen is 9.1 a plane
+    at a time; on a Mega STE it is 4.8 either way. A double-buffered
+    scroller's window copy and a background restore would both take it,
+    for a few bytes, as the code is there. The chip gets cheaper, so the
+    size rules move: refit them with `blitcost.c`, and run BLITCHK.
+  - **The bounce buffer's threshold, fitted.** `STDL_BLIT_BOUNCE_MIN_CELLS`
+    (32) is an estimate: a shifted copy onto the shown screen pays two
+    copies on the chip and five passes' set-ups against the CPU's shift
+    chain, and a Mega STE's 16MHz CPU may keep more of the small ones.
+    `blitcost.c` sweeps five kinds of blit; this would be a sixth.
+  - **A blit's fixed cost on a plain ST.** SPRCOST: a blit clipped out
+    entirely takes 214.8us, a 16x1 blit 395.5, before or barely moving
+    a pixel. One port draws 30-50 blits a frame, nearly all 16x16 tiles
+    and sprite tiles, so 6-11ms of an 87ms frame is entry and set-up.
+    Every arrangement tried inside `STDL_BlitSurfaceEx` moved its other
+    paths (above), so the way in is probably a second entry point for a
+    caller whose blits have a known shape - an unclipped tile onto a
+    surface with no mask, four planes, no flags - like the decision
+    made once a surface pair that "what a declined BLiTTER costs"
+    suggests.
+  - **Sprites pre-shifted to two phases.** `STDL_PRESHIFT` keeps 16
+    variants, 16 times the RAM. A game whose sprites land only on an
+    8-pixel grid (half-tile steps in a level anchored on the tile grid)
+    needs phases 0 and 8. The port builds its own: a cache of 32 slots,
+    each a 32x16 keyed copy of a tile shifted by 8, made on first use
+    and drawn in place, 1.41ms a 16x16 tile on a plain ST against 3.12
+    through the shift chain (1.07 when the tile is aligned). As a sprite
+    flag (two variants, twice the RAM) it is a public option: a minor
+    release, the docs and the skill, and an example.
+  - **Keyed blits shifted by 8, by movep.** v1.36.1 moves a shift of 8
+    by `movep` in the plain shift chain's middle (`blit_store_run`); the
+    keyed chain (`blit_rows_shift`) still shifts. At a shift of 8 the
+    mask moves in whole bytes too: a `movep.l` takes one byte of each
+    plane, and the mask's byte, spread to a long (a 256-long table,
+    1K), merges all four at once. About 110 cycles for 8 pixels against
+    some 250 a group for the merge now, estimated, not measured. The
+    keyed rows are every sprite's, so SPRCOST on `st` (all of it) and
+    PIXCHK decide it.
+  - **The movep path without its test a row.** `blit_store_run` tests
+    the shift inside its asm on every row, 18 cycles, which leaves plain
+    32x16 blits at other shifts 1.9% slower on a plain ST and 64x32 ones
+    1.2%. Choosing once a blit, out of line, reshaped
+    `STDL_BlitSurfaceEx` (the entry above). A choice made once that
+    leaves that function's code as it is would take the cost away:
+    disassemble it before and after, as was done for this one.
 - **A threshold is calibrated against the code it chooses between,
   so it goes stale when either side gets faster.** The BLiTTER was
   taken for any unmasked copy of 32 cells or more, a number fitted

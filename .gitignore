@@ -4,6 +4,7 @@
 *.prg
 *.PRG
 libstdl.a
+build/
 dist/
 # Every host test binary, by pattern rather than by name: the list
 # was kept by hand and a new test's binary went into the repository

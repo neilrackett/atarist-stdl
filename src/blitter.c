@@ -30,6 +30,47 @@
 uint8_t stdl_blit_user = 1;
 
 /*
+ * A copy onto the screen being shown, when the program draws there
+ * (single-buffered: stdl_drawn_visibly). A plane at a time, the beam
+ * can show a band where some planes are the new picture and some the
+ * old: a scroll's window copy is a quarter of a frame on an STE, and
+ * the band moves with it. Whole groups with no mask can go in one
+ * pass instead, every plane's word in memory order (an x increment of
+ * 2), so each row is the old picture or the new one, as the CPU leaves
+ * it. A shifted copy goes through a buffer of its own first, at the
+ * destination's phase, a plane at a time where no beam reads it, and
+ * from there in that one pass: two copies on the chip, against the
+ * CPU's shift chain, which on a Mega STE took four times as long for a
+ * 208x160 window moved by 8 pixels.
+ *
+ * Four planes only: under a smaller plane budget one pass would write
+ * the planes the budget leaves alone.
+ */
+static int visible_whole(int dph, int w)
+{
+    return dph == 0 && (w & 15) == 0 && stdl_planes == 4;
+}
+
+/* The bounce buffer: ST RAM, which the chip can reach, taken the first
+ * time a copy wants it and kept; rows of a band of the copy go
+ * through it at a time. 8K holds 51 rows of a whole screen's width,
+ * and three bands are about 1.5ms of set-ups on an STE. */
+#define BOUNCE_BYTES 8192u
+static uint8_t *bounce;
+static uint8_t bounce_refused;
+
+static int bounce_ready(void)
+{
+    if (bounce == NULL && !bounce_refused) {
+        bounce = (uint8_t *)stdl_stram_alloc(BOUNCE_BYTES);
+        if (bounce == NULL) {
+            bounce_refused = 1;     /* the CPU takes them, as before */
+        }
+    }
+    return bounce != NULL;
+}
+
+/*
  * Whether a clipped blit is worth the BLiTTER, by its shape (the
  * constants and how they were fitted are in stdl_internal.h). Same
  * phase: whole groups copy fast on the CPU, inline up to
@@ -49,7 +90,13 @@ int stdl_blitter_wants(int sx, int dx, int w, int h, int masked,
     const uint32_t cells = stdl_row_off(bng, (uint16_t)h);
 
     if (stdl_drawn_visibly(dst) && (masked || (sx & 15) != bph)) {
-        return 0;               /* passes the beam would show */
+        /* passes the beam would show; but a shifted copy onto whole
+         * groups reaches the screen in one pass through the bounce
+         * buffer (stdl_blitter_blit) */
+        if (masked || !visible_whole(bph, w) || !bounce_ready()) {
+            return 0;
+        }
+        return cells >= STDL_BLIT_BOUNCE_MIN_CELLS;
     }
     if ((sx & 15) != bph) {
         return cells >= (masked ? STDL_BLIT_SHIFT_KEYED_MIN_CELLS
@@ -267,6 +314,42 @@ void stdl_blitter_blit(const STDL_Surface *src, STDL_Surface *dst,
     int16_t sm_yinc = 0;
     int p;
 
+    /* the copy's own passes: a plane at a time, or onto the shown
+     * screen every plane's word in turn in one (visible_whole) */
+    int16_t xinc = 8, cs_yinc = s_yinc, cd_yinc = d_yinc;
+    int nw = dn, passes = np;
+
+    if (!masked && stdl_drawn_visibly(dst) && visible_whole(dph, w)) {
+        if (sph != 0) {
+            if (bounce_ready()) {
+                /* a band at a time: shifted into the buffer, which no
+                 * beam reads, then from there in one pass, the
+                 * same-phase case below; each call is this one */
+                const int band = (int)stdl_divu(BOUNCE_BYTES,
+                                                (uint16_t)(dn * 8));
+                STDL_Surface t;
+
+                t.pixels = bounce;
+                t.stride = (uint16_t)(dn * 8);
+                t.mask = NULL;
+                while (h > 0) {
+                    const int n = h < band ? h : band;
+                    stdl_blitter_blit(src, &t, sx, sy, 0, 0, w, n, 0);
+                    stdl_blitter_blit(&t, dst, 0, 0, dx, dy, w, n, 0);
+                    sy += n;
+                    dy += n;
+                    h -= n;
+                }
+                return;
+            }
+        } else {
+            xinc = 2;
+            nw = dn * 4;
+            passes = 1;
+            cs_yinc = (int16_t)(src->stride - (nw - 1) * 2);
+            cd_yinc = (int16_t)(dst->stride - (nw - 1) * 2);
+        }
+    }
     if (masked) {
         smbase = (uintptr_t)(src->mask
             + stdl_row_off(sy, src->maskstride) + (sx >> 4) * 2);
@@ -286,13 +369,13 @@ void stdl_blitter_blit(const STDL_Surface *src, STDL_Surface *dst,
         }
     }
     /* the copy, or the masked blit's second XOR: same registers */
-    stdl_blitter_setup(8, s_yinc, 8, d_yinc, lm, rm, (uint16_t)dn,
+    stdl_blitter_setup(xinc, cs_yinc, xinc, cd_yinc, lm, rm, (uint16_t)nw,
                        STDL_BLIT_HOP_SRC,
                        masked ? STDL_BLIT_OP_XOR : STDL_BLIT_OP_SRC, skew);
-    for (p = 0; p < np; p++) {
+    for (p = 0; p < passes; p++) {
         stdl_blit_pass(sbase + (uintptr_t)(p * 2),
                        dbase + (uintptr_t)(p * 2),
-                       (uint16_t)dn, (uint16_t)h);
+                       (uint16_t)nw, (uint16_t)h);
     }
     if (dst->mask != NULL) {
         const uintptr_t dmbase = (uintptr_t)(dst->mask

@@ -169,9 +169,27 @@ all: $(LIB) $(ARITH020) sizecheck libcallcheck ovhostcheck $(EXAMPLES) assets
 # with v1.23.0, 0.7% with the test. The same test inline in blit.c left
 # it 0.2% slower, but reshaped STDL_BlitSurfaceEx and cost SPRCOST's
 # small blits 0.14-0.27% where nothing is borrowed; blit.o is unchanged.
+#
+# Raised 37100 -> 37648 on 2026-11-30, by blitter.o (548): unmasked
+# copies of whole groups onto a single-buffered screen go in one pass,
+# every plane's word in turn, and shifted ones through a bounce buffer
+# first, where they had gone a plane at a time (same phase) or to the
+# CPU's shift chain (shifted). A 208x160 window onto the shown screen
+# (Hatari, cycle-exact): shifted by 8 pixels 72.0ms to 20.0 on an STE
+# and 44.1 to 10.9 on a Mega STE, at the same phase 9.2 to 5.9 on an
+# STE and 4.8 either way on a Mega STE; and no band of mixed planes for
+# the beam. Out-of-line passes for the two (stdl_blitter_go, a helper
+# for the single pass) came to 624 and 744 bytes, the bounce written
+# out rather than through stdl_blitter_blit itself 940; blit.o is
+# unchanged, and a plain ST never runs any of it.
+#
+# Raised 37648 -> 37680 the same day, by blit.o (32): the shift
+# chain's opaque middle moves a shift of 8 by movep, a byte of each
+# plane at a time, 122 cycles a group against the shifts' 234, chosen
+# inside its asm so that blit.o's other code disassembles as it did.
 PIXEL_OBJS = $(addprefix $(OBJDIR)/src/,draw.o blit.o sprite.o \
              surface.o blitter.o rowcopy.o overlap.o overlap4.o)
-PIXEL_MAX  = 37100
+PIXEL_MAX  = 37680
 
 # The responsive screens' own code (stdl_responsive.h), which only a
 # program that asks for an option links: the colour is responsive.o,

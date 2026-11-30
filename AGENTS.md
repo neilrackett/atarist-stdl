@@ -263,6 +263,21 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
   screen on the CPU. Hatari shows it too: record an AVI
   (`--avirecord`) of the scene and look at the frames with the
   fewest lit pixels.
+  Plain copies went with them at first, and need not (November
+  2026): a copy of whole groups with no mask goes in one pass of
+  every plane's words in memory order (an x increment of 2), so the
+  beam sees each row old or new, as after the CPU, where the plane
+  passes of a same-phase copy had left a band of mixed planes moving
+  down a scrolled window. A shifted one goes a band at a time into a
+  bounce buffer at the destination's phase (8K of ST RAM, taken on
+  first use; refused, the CPU keeps the copy) and from there in that
+  one pass, both through `stdl_blitter_blit` itself. One port's 208x160
+  window, 8 pixels off its groups: 72.0ms to 20.0 on an STE and 44.1
+  to 10.9 on a Mega STE, the same phase 9.2 to 5.9 on an STE. The host
+  model counts operations writing a watched range a plane at a time
+  (`stdl_host_watch_planar`), and `visible_pass` in test_blitter.c
+  wants none onto the screen. Written out with calls of its own the
+  path cost 744-940 bytes; through the function itself, 548.
 - **A line-locked MFP interrupt needs lines of grace, and its waits
   need short bounds.** The CPU takes an MFP interrupt only once it
   is below level 6, and TOS's 200Hz Timer C handler keeps it there
@@ -1385,6 +1400,13 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
   unmasked same-phase paths read them signed. Measure every change to
   that function on `st`, all 85 SPRCOST cases, not the one you meant
   to change.
+  The same held for a shift of 8 by `movep` in the shift chain's opaque
+  middle (November 2026): chosen once a blit, out of line, it changed
+  about 700 of `STDL_BlitSurfaceEx`'s instructions and cost 560 bytes;
+  chosen inside `blit_store_run`'s asm, a compare and a branch a row,
+  the rest of blit.o disassembles as before and it costs 32 bytes.
+  SPRCOST on `st`: shifts of 8 7-32% faster, plain 32x16 blits at other
+  shifts 1.9% slower (64x32 1.2%), the geometric mean 0.9933.
 - **Scrolling without scroll registers is a copy, and the copy is the
   frame** (SCRLCOST, `tests/hatari/scrlcost.c`, November 2026: st, ste,
   megaste, a TT and a Falcon on VGA, cycle-exact, EmuTOS 256K and 512K).

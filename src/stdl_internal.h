@@ -1080,6 +1080,10 @@ static __inline__ int stdl_blit_reach(const void *p)
  * BLiTTER, a 16x16 won 26%) */
 #define STDL_BLIT_SHIFT_MIN_CELLS       16
 #define STDL_BLIT_SHIFT_KEYED_MIN_CELLS 32
+/* a shifted copy onto the shown screen through the bounce buffer
+ * (blitter.c): two copies on the chip and five passes' set-ups,
+ * against the CPU's shift chain */
+#define STDL_BLIT_BOUNCE_MIN_CELLS      32
 /* same phase with a partial edge group - every restore at an
  * unaligned x. The CPU merges its edges a plane pair at a time in
  * registers now, twice as fast as it was, and on an STE still loses

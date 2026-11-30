@@ -44,6 +44,12 @@ volatile stdl_host_blitregs_t stdl_host_blit;
 /* operations executed, for tests that need to know the chip ran */
 unsigned long stdl_host_blit_ops;
 
+/* a destination range a test watches: operations that write there,
+ * and of those the ones a plane at a time (an x increment of 8), which
+ * on a screen being shown leave a band of mixed planes for the beam */
+uintptr_t stdl_host_watch_lo, stdl_host_watch_hi;
+unsigned long stdl_host_watch_ops, stdl_host_watch_planar;
+
 static uint16_t logic(uint8_t op, uint16_t s, uint16_t d)
 {
     switch (op & 15) {
@@ -94,6 +100,12 @@ void stdl_host_blitter_exec(void)
     assert(xc != 0 && yc != 0);         /* 0 means 65536: unused */
     assert(!use_src || b->src_xinc >= 0);
     assert((src & 1) == 0 && (dst & 1) == 0);
+    if (dst >= stdl_host_watch_lo && dst < stdl_host_watch_hi) {
+        stdl_host_watch_ops++;
+        if (b->dst_xinc == 8) {
+            stdl_host_watch_planar++;
+        }
+    }
 
     while (yc != 0) {
         uint32_t buf = src_buffer;

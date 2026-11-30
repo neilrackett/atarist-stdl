@@ -119,8 +119,11 @@ line-locked timers can interrupt it.
   program allows it: an inline test, then `stdl_blitter_wants`
   (`blitter.c`, out of line), whose size rules `tests/hatari/blitcost.c`
   fits. The CPU keeps what the beam would show between passes on a
-  single-buffered screen (`stdl_drawn_visibly`), and surfaces beyond
-  ST RAM. With a border open, `stdl_blit_policy` places each operation
+  single-buffered screen (`stdl_drawn_visibly`): keyed blits and
+  sprites. An unmasked copy onto whole groups there goes to the chip
+  in one pass, every plane's words in turn, a shifted one through a
+  bounce buffer first (8K of ST RAM, taken the first time one is
+  wanted). The CPU also keeps surfaces beyond ST RAM. With a border open, `stdl_blit_policy` places each operation
   against the beam.
 - **Rows of whole groups.** A same-phase blit's rows longer than 64
   bytes on 4 planes, or of 64 pixels and more on 8, go to the movem

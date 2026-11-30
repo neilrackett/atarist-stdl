@@ -271,7 +271,12 @@ program moved off them changes its include path to this shim's.
   and an aligned copy from the one that matches x: 43.3ms a frame with
   16 rings, a pixel a frame. On a TT's or a Falcon's 8 planes the window
   is 8.2ms or 16.5, and 12.4 or 24.9 at a sub-group x, so one ring
-  scrolls a pixel a frame without pre-shifted copies. A surface blitted
+  scrolls a pixel a frame without pre-shifted copies. A camera on an
+  8-pixel grid is the cheap shifted case: whole bytes move, which the
+  CPU's shift chain does by `movep` (a 160x64 plain blit 25.0ms to
+  17.0 on a plain ST), and onto a single-buffered screen with a
+  BLiTTER the window goes through a bounce buffer in two passes on
+  the chip (20.0ms on an STE for 208x160, 10.9 on a Mega STE). A surface blitted
   onto itself comes out right whichever way it moves, but rightwards
   off whole groups it goes through a buffer, several times a copy's
   cost (`limits.md`). On a TT, Flip's

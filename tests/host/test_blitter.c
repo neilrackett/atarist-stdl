@@ -278,6 +278,89 @@ static void library_pass(int budget, int split)
 }
 
 /*
+ * Onto the screen being shown (single-buffered): a copy of whole
+ * groups there goes in one pass, every plane's word in turn, and a
+ * shifted one through the bounce buffer first, so no operation writes
+ * the screen a plane at a time. Each blit is held to the CPU's, onto a
+ * surface of its own; the model counts what wrote onto the screen.
+ */
+extern uintptr_t stdl_host_watch_lo, stdl_host_watch_hi;
+extern unsigned long stdl_host_watch_ops, stdl_host_watch_planar;
+
+static void visible_pass(void)
+{
+    STDL_Surface *src = STDL_CreateSurface(320, 64);
+    STDL_Surface *ref = STDL_CreateSurface(320, 200);
+    STDL_Surface *scr = STDL_CreateSurface(320, 200);
+    const STDL_Surface saved = stdl_screen;
+    const int doublebuf = stdl.doublebuf;
+    int i, bad = 0, whole_took = 0, shifted_took = 0, planar = 0;
+
+    randomise(src, 16);
+    randomise(ref, 16);
+    copy_into(scr, ref);
+    stdl_screen = *scr;
+    stdl.doublebuf = 0;
+    stdl_host_watch_lo = (uintptr_t)scr->pixels;
+    stdl_host_watch_hi = stdl_host_watch_lo
+        + (uintptr_t)scr->stride * scr->h;
+
+    for (i = 0; i < 400 && bad < 4; i++) {
+        /* three in four onto whole groups, the rest anywhere */
+        const int whole = (rnd() & 3) != 0;
+        unsigned long ops0, planar0;
+        STDL_Rect sr, ra, rb;
+
+        /* half the sources group-aligned: the same-phase pass */
+        sr.x = (int16_t)((rnd() & 1) ? 16 * (int)(rnd() % 4)
+                                     : (int)(rnd() % 64));
+        sr.y = (int16_t)(rnd() % 32);
+        sr.w = (uint16_t)(whole ? 16 * (1 + rnd() % 16) : rnd() % 240);
+        sr.h = (uint16_t)(1 + rnd() % 64);
+        ra.x = (int16_t)(whole ? 16 * ((int)(rnd() % 22) - 1)
+                               : (int)(rnd() % 340) - 10);
+        ra.y = (int16_t)((int)(rnd() % 210) - 5);
+        rb = ra;
+        STDL_UseBlitter(0);
+        STDL_BlitSurface(src, &sr, ref, &ra);
+        STDL_UseBlitter(1);
+        ops0 = stdl_host_watch_ops;
+        planar0 = stdl_host_watch_planar;
+        STDL_BlitSurface(src, &sr, &stdl_screen, &rb);
+        if (memcmp(ref->pixels, scr->pixels,
+                   (size_t)ref->stride * ref->h) != 0) {
+            bad++;
+            CHECK(0, "visible blit %d (%d,%d %dx%d -> %d,%d) differs",
+                  i, sr.x, sr.y, sr.w, sr.h, ra.x, ra.y);
+            copy_into(scr, ref);
+        }
+        if (whole && stdl_host_watch_ops != ops0) {
+            if ((sr.x & 15) == 0) {
+                whole_took++;
+            } else {
+                shifted_took++;
+            }
+            if (stdl_host_watch_planar != planar0) {
+                planar++;
+            }
+        }
+    }
+    CHECK(planar == 0, "%d copies of whole groups reached the shown "
+          "screen a plane at a time", planar);
+    /* a test whose BLiTTER never wrote the screen proves nothing */
+    CHECK(whole_took > 20 && shifted_took > 100,
+          "the chip took %d same-phase and %d shifted copies",
+          whole_took, shifted_took);
+
+    stdl_host_watch_lo = stdl_host_watch_hi = 0;
+    stdl_screen = saved;
+    stdl.doublebuf = doublebuf;
+    STDL_FreeSurface(src);
+    STDL_FreeSurface(ref);
+    STDL_FreeSurface(scr);
+}
+
+/*
  * Sprites: the CPU loops against the BLiTTER's two passes a plane,
  * unshifted (the chip shifts) and pre-shifted, widths 1-80 with
  * multi-frame strips, random positions and clip rectangles. Under
@@ -543,8 +626,10 @@ int main(void)
     sprite_pass(3, 0);
     sprite_pass(3, 1);
     sprite_pass(1, 1);
+    visible_pass();             /* every eligible copy on the chip */
     stdl_blit_force = 0;
     library_pass(4, 0);         /* the thresholds' own choices */
+    visible_pass();
 
     if (failures == 0) {
         printf("BLiTTER model and paths: OK\n");

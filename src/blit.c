@@ -614,6 +614,19 @@ static __inline__ void blit_merge4(uint16_t *dg, const uint16_t *sp,
  * first has been taken with (a1)+ - where a one-group store per call
  * added two pointer bumps and a loop test to every group. The pointers
  * come back at the group after the run.
+ *
+ * A shift of 8 - a scroll by half a group, a camera on an 8-pixel
+ * grid - moves whole bytes: each word's high byte is its source
+ * word's low byte and its low byte the next source group's high byte.
+ * movep moves one byte of each of the four planes at a time, so a
+ * group is four of them, 122 cycles where the shifts take 234. It is
+ * chosen inside the asm, so this function's operands and the code gcc
+ * builds round it are the same for every other shift, which pay a
+ * compare and a branch a row (18 cycles): SPRCOST on a plain ST had
+ * plain 32x16 blits at other shifts 1.9% slower, 64x32 1.2%, and
+ * shifts of 8 7-32% faster, the geometric mean 0.9933. Chosen once a
+ * blit, out of line, it reshaped STDL_BlitSurfaceEx (700 instructions
+ * of it changed) and cost 560 bytes.
  */
 static __inline__ void blit_store_run(uint16_t **dgp,
                                       const uint16_t **spp, int rr, int n)
@@ -624,6 +637,18 @@ static __inline__ void blit_store_run(uint16_t **dgp,
     int16_t cnt = (int16_t)(n - 1);
 
     __asm__ volatile(
+        "cmp.w  #8,%3\n\t"
+        "bne.s  1f\n\t"
+        /* a shift of 8: the bytes, a plane each, by movep */
+        "3:\n\t"
+        "movep.l 1(%1),%%d0\n\t"
+        "movep.l %%d0,0(%0)\n\t"
+        "movep.l 8(%1),%%d0\n\t"
+        "movep.l %%d0,1(%0)\n\t"
+        "addq.l #8,%1\n\t"
+        "addq.l #8,%0\n\t"
+        "dbf    %2,3b\n\t"
+        "bra.s  4f\n"
         "1:\n\t"
         "move.w (%1)+,%%d0\n\t"
         "swap   %%d0\n\t"
@@ -645,7 +670,8 @@ static __inline__ void blit_store_run(uint16_t **dgp,
         "move.w 6(%1),%%d0\n\t"
         "lsr.l  %3,%%d0\n\t"
         "move.w %%d0,(%0)+\n\t"
-        "dbf    %2,1b"
+        "dbf    %2,1b\n"
+        "4:"
         : "+a"(dg), "+a"(sp), "+d"(cnt)
         : "d"(rr)
         : "d0", "memory", "cc");

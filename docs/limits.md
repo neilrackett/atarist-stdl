@@ -278,6 +278,11 @@ stop trying and redesign instead.
   remain the designed answer for free positioning. Except onto the
   screen of a single-buffered program: the chip draws a keyed blit or
   a sprite in several whole-rectangle passes, and on the page being
-  displayed the beam shows the state between them, so masked and
-  shifted blits and sprites there stay on the CPU. Double-buffer
-  (`STDL_DOUBLEBUF`) to have the BLiTTER draw them.
+  displayed the beam shows the state between them, so keyed blits and
+  sprites there stay on the CPU. Double-buffer (`STDL_DOUBLEBUF`) to
+  have the BLiTTER draw them. An unmasked copy onto whole groups of
+  that screen does go to the chip, in one pass of every plane's words
+  so each row is old or new, and shifted through a bounce buffer
+  first (8K of ST RAM, taken when first wanted): a 208x160 window
+  8 pixels off its groups is 20.0ms on an STE and 10.9 on a Mega STE,
+  where the CPU took 72.0 and 44.1.

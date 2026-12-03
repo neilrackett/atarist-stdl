@@ -349,6 +349,10 @@ int STDL_OpenRasters(int lines, int reg1, int reg2)
         STDL_SetError("a border is using Timer B");
         return -1;
     }
+    if (stdl_timerb_owner == STDL_TB_SPLIT) {
+        STDL_SetError("a split is using Timer B");
+        return -1;
+    }
     if (lines < 1 || lines > 255 || reg1 < 0 || reg1 > 15 || reg2 > 15
         || reg2 == reg1) {
         STDL_SetError("bad raster step or colour register");

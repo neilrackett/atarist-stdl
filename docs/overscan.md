@@ -1,16 +1,18 @@
 # Borders and rasters on an ST
 
 An ST shows 200 lines of picture in a frame of 313. Opening the
-borders shows more of them, and rasters change colours down the
-picture. Both run on the MFP's Timer B, so they never run together:
-each refuses to open while the other holds it. Both are put back on any
+borders shows more of them, rasters change colours down the picture,
+and a split gives the picture below one line sixteen colours of its
+own. All three run on the MFP's Timer B, so only one runs at a time:
+each refuses to open while another holds it. All are put back on any
 exit, abnormal ones included, which a port's own Timer B handler would
-not be. A TT and a Falcon have no GLUE borders and refuse both; their
-240 lines come from the responsive screen
-([responsive.md](responsive.md)).
+not be. A TT and a Falcon have no GLUE borders and refuse them, and a
+split; a TT runs rasters in ST Low. Their 240 lines come from the
+responsive screen ([responsive.md](responsive.md)).
 
 `examples/overscan.c` is the pattern for the borders, including the
-toggle for A/B comparison, and `examples/rasters.c` for rasters.
+toggle for A/B comparison, `examples/rasters.c` for rasters and
+`examples/split.c` for a split.
 
 ## A world taller than 200 lines
 
@@ -162,6 +164,48 @@ Hatari gives TT Low's 480 lines the 200 events of an ST's frame (the
 Hatari fork counts 480), and a Falcon's count has not been measured. With the Hatari fork's TT palette
 change (each line converted with the palette it had) a TT shows them
 in emulation; a stock Hatari shows one colour.
+
+## A split
+
+A game whose scene and panel each want their sixteen colours - an
+adventure's room and the verbs and inventory below it, a shooter's
+play area and its status bar - opens a split at the panel's first
+line: `STDL_OpenSplit(line)`. The picture above shows the palette; the
+picture from `line` down shows sixteen colours set with
+`STDL_SetSplitColours(cols, first, n)`, which take effect with the
+next frame as the palette does. `STDL_CloseSplit()` shows the palette
+everywhere again. Opening one that is open moves its line.
+
+All sixteen registers change at once, in the blanking after the line
+above the split: Timer B interrupts a line early, and its handler waits
+for that line to end before it writes them. So the split's first line
+is all in the lower colours, from its left border, and colour 0, the
+border's, changes in the right border of the line above if the two
+sets differ. A handler held off for most of a line - a long BLiTTER
+pass in hog mode, another interrupt at the MFP's level - comes late,
+and that frame the split is a line or more lower; a blank line either
+side of it hides that. The count restarts from a prefix on the VBL
+vector, ahead of TOS's VBL handler and the VBL queue, so a long VBL
+callback, a voice mixer's, cannot move it; Timer C has the rasters'
+prefix.
+
+While a split is open the palette is staged, as with
+`STDL_StagePalette`: `STDL_SetColours`, `STDL_SetPalette` and
+`STDL_FadeTo` show from the next frame. A fade is the program's to do
+in both sets; `STDL_FadeTo` fades the palette alone. A word written
+with `STDL_SetColour` lasts until the next frame, when the palette is
+written over it.
+
+Measured in Hatari with `tests/hatari/splitchk.c` (SPLITCHK, December
+2026): an open split costs 1.2% of a plain ST and 0.8% of a Mega STE at
+16MHz; setting all sixteen lower colours every frame 6.1% more on a
+plain ST, where setting the palette's sixteen, staged, costs 8.4%. The
+split fell on its line exactly on an ST, an STE and a Mega STE, its
+first line all in the lower colours, and in 437 frames held on a plain
+ST it did not move, three seconds of them with a VBL callback spinning
+past the top of the picture. A TT and a Falcon refuse it: a TT counts
+ST Low's picture lines as an ST does, but where in a line its event
+comes has not been measured, nor a Falcon's count at all.
 
 ## A program that runs the machine itself
 

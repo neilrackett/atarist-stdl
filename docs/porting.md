@@ -349,6 +349,8 @@ A game designed for 224 or 240 lines has three ways onto the ST's
 border - 228 lines with the top, 245 with the bottom, 273 with both,
 on any 50Hz ST. The borders and rasters (colour registers changed
 down the picture) have a page of their own: [overscan.md](overscan.md).
+So does a split, for a game whose panel below the scene wants its own
+sixteen colours ([overscan.md](overscan.md#a-split)).
 
 ## More colours and lines on a TT or a Falcon
 
@@ -514,8 +516,8 @@ truncates colours to the low N bits rather than rejecting them. See
     colour registers come back at exit; the monitor,
     not `Getrez()`, says whether it is mono (a TT shows ST High on
     colour, TT High only on mono).
-  - **Refused there:** borders and hardware scrolling, and rasters on
-    a Falcon. A TT runs rasters in ST Low, each open counting a frame's
+  - **Refused there:** borders, hardware scrolling and a split, and
+    rasters on a Falcon. A TT runs rasters in ST Low, each open counting a frame's
     Timer B events first, as whether it counts a line of its doubled
     picture once or twice is not yet measured on the machine
     ([overscan.md](overscan.md#rasters)). A Falcon's BLiTTER is left

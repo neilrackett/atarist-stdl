@@ -97,6 +97,7 @@ extern volatile uint8_t stdl_host_vidbase[2];
 /* the MFP's registers by offset from $FFFFFA00, and two vectors */
 extern volatile uint8_t stdl_host_mfp[0x30];
 extern volatile uint32_t stdl_host_vec_tb, stdl_host_vec_tc;
+extern volatile uint32_t stdl_host_vec_vbl;
 /* Timer B events in a TT's frame, as raster.c would count them */
 extern uint16_t stdl_host_tt_events;
 extern volatile uint8_t stdl_host_ym_sel;
@@ -557,13 +558,15 @@ extern const stdl_joyn_ops *stdl_joyn;
 extern int     stdl_sync_want;
 extern void (*stdl_shutdown_hwscroll)(void);
 extern void (*stdl_shutdown_rasters)(void);
+extern void (*stdl_shutdown_split)(void);
 
-/* Timer B has one user at a time: an open border (overscan.c) or the
- * raster service (raster.c). Each refuses to start while the other
- * holds it. Defined in video.c (always linked), so neither object
- * pulls in the other. */
+/* Timer B has one user at a time: an open border (overscan.c), the
+ * raster service (raster.c) or a split (split.c). Each refuses to
+ * start while another holds it. Defined in video.c (always linked), so
+ * none of the objects pulls in another. */
 #define STDL_TB_BORDER  1
 #define STDL_TB_RASTERS 2
+#define STDL_TB_SPLIT   3
 extern uint8_t stdl_timerb_owner;
 
 /* Mega STE speed/cache control: the register, the requested mode
@@ -655,8 +658,13 @@ extern int (*stdl_pal_raw_hook)(int index, uint16_t word);
  * stay immediate. */
 #define STDL_PAL_STAGE_USER   1     /* STDL_StagePalette             */
 #define STDL_PAL_STAGE_BORDER 2     /* an open border (overscan.c)   */
+#define STDL_PAL_STAGE_SPLIT  4     /* an open split (split.c)       */
 int  stdl_pal_stage_on(int who);
 void stdl_pal_stage_off(int who);
+/* while staging runs, the sixteen words its blank-time writes last
+ * put in the registers, all sixteen: a split's VBL writes them back
+ * over the lower colours each frame (palstage.c) */
+extern uint16_t stdl_pal_shown[16];
 
 /* staging's blank-time write (palstage.c's flush) while it runs, for
  * the voices' VBL to call before it mixes: their slot can come first

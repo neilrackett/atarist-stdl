@@ -44,7 +44,7 @@ LIBSRCS = src/video.c src/surface.c src/draw.c src/blit.c \
           src/refresh.c src/mouse.c src/joysticks.c src/joymerge.c \
           src/joydev.c src/joyread.c \
           src/stram.c src/wav.c src/ring.c \
-          src/palstage.c src/polygon.c src/polypat.c src/raster.c \
+          src/palstage.c src/polygon.c src/polypat.c src/raster.c src/split.c \
           src/spritebatch.c src/responsive.c src/planes8.c src/planes8ex.c \
           src/planes8tile.c src/asset8.c src/tall4.c src/tallst.c src/wide4.c \
           src/hz38400.c src/rowcopy.c src/planes8row.c src/overlap.c \
@@ -72,7 +72,7 @@ EXAMPLES = dist/TBITMAP.TOS dist/GRAYWIN.TOS dist/TESTWIN.TOS \
            dist/RASTERS.TOS dist/RESPDEMO.TOS dist/OVHOST.TOS \
            dist/STARTER.TOS dist/JOYBOXES.TOS dist/MULDIV.TOS \
            dist/WIDEDEMO.TOS dist/TSPRITEW.TOS dist/FXDEMO.TOS \
-           dist/MIXAHEAD.TOS
+           dist/MIXAHEAD.TOS dist/SPLIT.TOS
 
 # Pinned, not left to ordering: a rule added above this one would
 # silently become the default goal, and `make` would then build
@@ -507,6 +507,8 @@ dist/POLYDEMO.TOS: examples/polydemo.c $(LIB)
 dist/PATDEMO.TOS: examples/patdemo.c $(LIB)
 	$(CC) $(CFLAGS) -o $@ $< $(LIB) && $(STRIP) $@
 dist/RASTERS.TOS: examples/rasters.c $(LIB)
+	$(CC) $(CFLAGS) -o $@ $< $(LIB) && $(STRIP) $@
+dist/SPLIT.TOS: examples/split.c $(LIB)
 	$(CC) $(CFLAGS) -o $@ $< $(LIB) && $(STRIP) $@
 dist/RESPDEMO.TOS: examples/respdemo.c $(LIB)
 	$(CC) $(CFLAGS) -o $@ $< $(LIB) && $(STRIP) $@

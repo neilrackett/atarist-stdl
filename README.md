@@ -80,8 +80,9 @@ it calls.
   priority plane. See `examples/chunky.c`.
 - **Display**: 256 colours and 240 rows on a TT or a Falcon, or
   640x480 in 16 colours ([docs/responsive.md](docs/responsive.md)); on an ST, the top and bottom
-  borders open for up to 273 rows and Timer B rasters change colours down the
-  picture ([docs/overscan.md](docs/overscan.md)). STE hardware scrolling to the
+  borders open for up to 273 rows, Timer B rasters change colours down the
+  picture, and a split gives a panel sixteen colours of its own below the
+  scene's ([docs/overscan.md](docs/overscan.md)). STE hardware scrolling to the
   pixel (`STDL_SetScrollOrigin`), 50 or 60Hz (`STDL_SetRefresh`), and palette
   changes held for the vertical blank (`STDL_StagePalette`).
 - **Sound**: YM music converted from MIDI or YM2151 VGM, played from memory,

@@ -64,6 +64,7 @@ pipeline to copy into a game's own Makefile. The results are tracked, so
 | OVERSCAN.TOS | `overscan.c`  | border overscan: T top (228), B bottom (245), both combine (273), SPACE closes   |
 | OVHOST.TOS   | `ovhost.c`    | both borders in a program that owns the machine: its own VBL, three pages, no libstdl.a |
 | RASTERS.TOS  | `rasters.c`   | Timer B rasters: copper bars in colour 0 edge to edge, a gradient in colour 15   |
+| SPLIT.TOS    | `split.c`     | a split: a sky in the palette's 16 colours and a panel below it in 16 of its own (`STDL_OpenSplit`), its highlight pulsing (`STDL_SetSplitColours`); Up and Down move the line |
 | RESPDEMO.TOS | `respdemo.c`  | one binary, each machine's best screen: 256 colours and 240 rows on a TT or Falcon |
 | WIDEDEMO.TOS | `widedemo.c`  | 640x480 in 16 colours on a TT or a Falcon (`STDL_RESPONSIVE_WIDE`), 24 balls over a background a page restores where they were; an ST's 320x200 elsewhere |
 | FXDEMO.TOS   | `fxdemo.c`    | bobs with dithered shadows that flash as they bounce (`STDL_BlitSpriteShape`), put back a page at a time in one call (`STDL_BlitRects`), and a proportional outlined font from a bank (`STDL_FontEx`, `stdlconv` font `prop` and `outline=`); `make fxdemo-art` remakes its bank |

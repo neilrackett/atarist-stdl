@@ -3,7 +3,8 @@
  * Copyright (C) 2026 Neil Rackett
  * SPDX-License-Identifier: LGPL-2.1-or-later
  *
- * Rasters: colour registers changed down the screen, every few lines.
+ * Rasters: colour registers changed down the screen, every few lines;
+ * and a split: all sixteen changed at one line.
  */
 
 #ifndef STDL_RASTER_H
@@ -90,6 +91,51 @@ void STDL_ShowRasters(int keep);
 /* Stop, put Timer B and the vectors back, and restore the two
  * registers from the palette. */
 void STDL_CloseRasters(void);
+
+/*
+ * A split: all sixteen colour registers set again at picture line
+ * `line` (2-199), so the picture above it shows the palette and the
+ * picture from it down sixteen colours of its own - a game's scene
+ * and the panel below it, each in sixteen. The lower colours start
+ * as the palette, so nothing changes until STDL_SetSplitColours.
+ * Returns 0, or -1 with STDL_GetError() set: no video mode, a bad
+ * line, no VBL slot, a border or rasters holding Timer B (each of the
+ * three refuses while another holds it), a TT or a Falcon. Opening
+ * one that is open moves its line from the next frame, and keeps its
+ * colours.
+ *
+ * Timer B interrupts a line early and its handler waits for the line
+ * above the split to end, then writes the sixteen in its blanking, so
+ * the split's first line is all in the lower colours, from its left
+ * border. Colour 0 is the border, and where it differs between the two
+ * sets the change shows in the right border of the line above. A
+ * handler held off for most of a line (a long BLiTTER pass in hog
+ * mode, another interrupt at the MFP's level) is late, and that frame
+ * the split comes a line or more lower: a blank line or two either
+ * side of it hides that. A prefix on the VBL vector puts the palette
+ * back and restarts the count before TOS's VBL handler and the VBL
+ * queue run, so a long VBL callback cannot move it, and the same
+ * prefix on TOS's 200Hz Timer C handler as the rasters' lets Timer B
+ * in while it runs.
+ *
+ * The palette is staged while a split is open, as STDL_StagePalette
+ * stages it: STDL_SetColours, STDL_SetPalette and STDL_FadeTo show
+ * from the next frame, the lower colours with them. A word written
+ * with STDL_SetColour lasts until the next frame, when the palette is
+ * written over it. Closed on exit, however the program ends.
+ */
+int  STDL_OpenSplit(int line);
+
+/*
+ * Set n of the lower colours from `first`, as STDL_SetColours sets
+ * the palette's; they show from the next frame. Returns 1, or 0 when
+ * no split is open.
+ */
+int  STDL_SetSplitColours(const STDL_Colour *cols, int first, int n);
+
+/* Stop, put Timer B and the vectors back, and show the palette over
+ * the whole picture again. */
+void STDL_CloseSplit(void);
 
 #ifdef __cplusplus
 }

@@ -100,11 +100,12 @@ interrupt, and each is put back by `release_hardware()`:
 | IKBD packets                                | `ikbdsys`, from `Kbdvbase()`             | `event.c`     | the keyboard is taken (with two joysticks, the IKBD reports the mouse port as one, `$12 $14`, until one again or exit) |
 | The borders                                 | Timers A and B; prefixes on the VBL (`$70`) and Timer C | `overscan.c`  | a border is open              |
 | Rasters                                     | Timer B; a prefix on Timer C             | `raster.c`    | rasters are open              |
+| A split                                     | Timer B; prefixes on the VBL (`$70`) and Timer C | `split.c` | a split is open          |
 | TT console output                           | the `xconout` vectors (`$57E`)           | `responsive.c`| a responsive screen on a TT   |
 | Termination                                 | `etv_term`, through `Setexc(0x102)`      | `video.c`     | from init to exit             |
 
-Timer B has one owner at a time, `stdl_timerb_owner`, and the borders
-and rasters each refuse to open while the other holds it. The Timer C
+Timer B has one owner at a time, `stdl_timerb_owner`, and the borders,
+the rasters and a split each refuse to open while another holds it. The Timer C
 prefixes only lower the CPU mask inside TOS's 200Hz handler, so the
 line-locked timers can interrupt it.
 

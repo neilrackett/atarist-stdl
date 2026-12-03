@@ -8,6 +8,8 @@
 # which runs through the border), takes the frames that show them,
 # and counts those whose stripes - read down the left border - differ
 # from the middle one. A raster edge a line late shows as a difference.
+# SPLITCHK's holds read the same way (tests/hatari/splitchk.c: colour 0
+# dark blue above its split and orange below).
 #
 #   tests/hatari/rstill.py CAPTURE.avi
 #

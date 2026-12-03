@@ -25,6 +25,7 @@
 #include "stdl_internal.h"
 
 static uint16_t pending[16];
+uint16_t stdl_pal_shown[16];
 static volatile uint16_t dirty;         /* a bit a register to write */
 static uint8_t users;
 
@@ -68,6 +69,7 @@ static void flush(void)
         for (i = 0; i < 16; i++) {
             if (m & (1u << i)) {
                 STDL_HWPAL[i] = pending[i];
+                stdl_pal_shown[i] = pending[i];
                 if (stdl_pal_write != NULL) {
                     stdl_pal_write(i, pending[i]);
                 }
@@ -81,6 +83,8 @@ static void flush(void)
 
 int stdl_pal_stage_on(int who)
 {
+    int i;
+
     /* release_hardware clears the hook and the VBL slots together, so
      * a hook that is not ours means nothing is installed, whatever
      * the bits say */
@@ -96,6 +100,9 @@ int stdl_pal_stage_on(int who)
          * to one register has the rest to sit beside */
         stage();
         dirty = 0;
+        for (i = 0; i < 16; i++) {
+            stdl_pal_shown[i] = pending[i];
+        }
         stdl_pal_apply_hook = stage;
         stdl_pal_raw_hook = stage_raw;
         stdl_pal_vbl = flush;

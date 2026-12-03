@@ -1988,6 +1988,10 @@ static int ovsc_open(int which)
         STDL_SetError("rasters are using Timer B");
         return 0;
     }
+    if (stdl_timerb_owner == STDL_TB_SPLIT) {
+        STDL_SetError("a split is using Timer B");
+        return 0;
+    }
     /* The tricks are built on a 50Hz frame: the top border only
      * exists because a 50Hz picture waits for line 63, and the
      * bottom trick's line counts are PAL's. Opening a border is an

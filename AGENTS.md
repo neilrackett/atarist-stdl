@@ -493,6 +493,27 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
   an MFP vector, wants the same three things: an owner, a teardown
   on the terminate path, and a frame-by-frame capture of a still
   scene.
+- **A split writes sixteen registers, so it interrupts a line early
+  and waits** (src/split.c, December 2026). Taken at the line above
+  the split, saving registers and loading sixteen words put the writes
+  some 200 cycles after the interrupt, inside the split's first line
+  after a varying number of its pixels. Instead Timer B is armed a line
+  early, and the handler, with the words in registers, polls the
+  timer's count until the line above ends, then writes them with one
+  movem in its blanking; a handler that came late finds the count
+  stepped already and writes at once. SPLITCHK's screenshots
+  (tests/hatari/splitedge.py) show line 99 all in the upper colours and
+  line 100 all in the lower on an ST, an STE and a Mega STE, and
+  rstill.py found no frame of 437 whose edge moved. The count restarts
+  from a prefix on the VBL vector rather than a queue slot, because a
+  slot after a long callback (the voices' mixing can take the beam into
+  the picture, voice.c says) would restart it inside the picture; the
+  probe's second hold has a VBL callback spinning 50,000 cycles, and the
+  edge stayed. The palette is staged while it is open, and palstage.c
+  keeps `stdl_pal_shown`, all sixteen as it last wrote them, for the
+  prefix to write back over the lower colours each frame. It writes them
+  with two movem: gcc's loop of moves took some 830 cycles a frame, and
+  an open split cost a plain ST 1.7% with it, 1.2% now.
 - **A mouse nobody reads still costs a border.** Moving a mouse with
   the bottom border open flickers it on a real Mega STE and the
   missed-window count climbs while the movement lasts; disabling

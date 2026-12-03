@@ -42,7 +42,8 @@ their 60Hz), a Falcon plays 6258Hz sound at 12517 (`STDL_PlaySample`
 from a copy), its crossbar is routed and put back, the desktop's mode
 and colours come back at exit, and borders and hardware scrolling are
 refused. Rasters run on a TT in ST Low (not its responsive screen) and
-are refused on a Falcon. A 68030 also has hardware 32-bit multiply and
+are refused on a Falcon; a split is refused on a TT and a Falcon. A
+68030 also has hardware 32-bit multiply and
 divide, so most of the cost notes below do not apply there.
 
 **Making an ST game better on a TT or a Falcon?** Ask for each thing
@@ -1593,6 +1594,21 @@ first.
   since whether it counts a line of its doubled picture once or twice
   is unmeasured, and steps in them; a TT's responsive screen and a
   Falcon refuse. `examples/rasters.c`.
+- A split (a panel with its own sixteen colours below a scene):
+  `STDL_OpenSplit(line)` sets all sixteen registers again at picture
+  line `line`, from colours given with `STDL_SetSplitColours(cols,
+  first, n)`, shown from the next frame as the palette is;
+  `STDL_CloseSplit()` (`<stdl/stdl_raster.h>`). Timer B interrupts a
+  line early and writes them in the blanking above the line, so its
+  first line is clean from the left border; a handler held off for
+  most of a line (a long hog-mode BLiTTER pass) puts it lower that
+  frame, so keep a blank line either side. The palette is staged
+  while it is open, and `STDL_SetColour`'s raw word lasts a frame.
+  Measured (SPLITCHK): open, 1.2% of a plain ST; the sixteen lower
+  colours set every frame, 6.1% more (the palette's sixteen, staged,
+  8.4%). Timer B is the borders' and the rasters' too: each of the
+  three refuses the others. A TT and a Falcon refuse it.
+  `examples/split.c`.
 - Palette changes on the frame boundary: `STDL_StagePalette(1)`
   holds every change made through `STDL_SetPalette`,
   `STDL_SetColours`, `STDL_FadeTo` and the SDL shim's
@@ -1961,6 +1977,15 @@ a newer one, newest release first. A release that changes a call
 already released says so here, with what a caller changes; the build
 finds every old use.
 
+### v1.37.0: a split
+
+New, with nothing to change: `STDL_OpenSplit`, `STDL_SetSplitColours`
+and `STDL_CloseSplit`, all sixteen colour registers set again at one
+line, for a panel with sixteen colours of its own below a scene.
+`examples/split.c` (SPLIT) shows them. A border and the rasters now
+refuse to open while a split holds Timer B, as each already refused
+the other.
+
 ### v1.36.0: where the DMA reads a sample
 
 New, with nothing to change: `STDL_SamplePosition`, the offset into the
@@ -2122,7 +2147,7 @@ compile time. A program reading the joystick through the SDL 1.2 shim
   (`STDL_ARITH020`, a 68020's multiply and divide for a 68000 program),
   and setting up a game's or a fork's repository (STDL as a submodule,
   a Makefile, keeping the desktop build)
-- `docs/overscan.md` - ST borders and rasters, and what disturbs a border
+- `docs/overscan.md` - ST borders, rasters and a split, and what disturbs a border
 - `docs/responsive.md` - 256 colours and 240 rows on a TT or a Falcon
 - `docs/limits.md` - non-goals; do not work around them, redesign
 - `examples/` - ported SDL 1.2 test programs; `testsprite.c` is the

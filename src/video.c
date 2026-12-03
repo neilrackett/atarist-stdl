@@ -22,6 +22,7 @@ void (*stdl_shutdown_console)(void);
 void (*stdl_shutdown_overscan)(void);
 void (*stdl_shutdown_hwscroll)(void);
 void (*stdl_shutdown_rasters)(void);
+void (*stdl_shutdown_split)(void);
 void (*stdl_shutdown_route)(void);
 uint8_t stdl_timerb_owner;
 uint16_t (*stdl_blit_policy)(uint16_t nlines, uint32_t cpl);
@@ -395,6 +396,11 @@ static void release_hardware(void)
          * with the queue above */
         stdl_shutdown_rasters();
         stdl_shutdown_rasters = NULL;
+    }
+    if (stdl_shutdown_split != NULL) {
+        /* Timer B and the VBL and Timer C prefixes back */
+        stdl_shutdown_split();
+        stdl_shutdown_split = NULL;
     }
     if (stdl_shutdown_overscan != NULL) {
         /* border, timers and vectors back before the Setscreen

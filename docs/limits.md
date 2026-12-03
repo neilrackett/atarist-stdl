@@ -62,7 +62,8 @@ stop trying and redesign instead.
 * Borders and STE hardware scrolling need an ST, STE or Mega STE's
   video timing and are refused on a TT or a Falcon. Rasters run on a
   TT in ST Low, where each open counts a frame's Timer B events first,
-  and are refused on a Falcon and on a TT's responsive screen. A Falcon's
+  and are refused on a Falcon and on a TT's responsive screen; a split
+  is refused on a TT and a Falcon. A Falcon's
   BLiTTER is not used (the 68030's data cache does not see its
   writes).
   `STDL_OpenInput` gives a program the events without the mode, on
@@ -124,7 +125,7 @@ stop trying and redesign instead.
   whichever is second fails cleanly.
 * Music is interrupt-driven: the YM replay runs from a VBL queue
   slot (register updates cannot tolerate pump jitter). So are the
-  borders and rasters, on the MFP's timers, and the program's own
+  borders, rasters and a split, on the MFP's timers, and the program's own
   `STDL_AddVBL` callbacks; everything else runs from the pump. It is three square-wave voices plus noise - MIDI
   converted with `stdlconv midi` gives each instrument one voice
   before any gets a chord (the bass, then melodic instruments, then

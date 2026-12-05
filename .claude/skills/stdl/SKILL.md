@@ -174,7 +174,7 @@ the person who asked for the port, or work to plan for.
 | SDL_image (PNG, JPEG, TGA) | not there: convert offline with `stdlconv` - `bmp16` for an image `SDL_LoadBMP` reads, `bank` for sprites, tiles and fonts, `embed` to link a file into the program |
 | SDL_ttf | not there: bitmap fonts from a bank, drawn by `STDL_DrawText` (cells at most 16 pixels wide), or proportional and outlined ones (`STDL_FontEx`, `STDL_DrawTextEx`; `stdlconv` font's `prop` and `outline=COL`) |
 | SDL_net, sockets | not there: no networking. Network play is cut, or kept for a mintlib build on a machine running MiNT and a network stack, outside STDL |
-| SDL_mixer | the shim (`include/compat/SDL_mixer.h`) plays `Mix_` chunks on STDL's voices (DMA sound: an STE or later) and `Mix_PlayMusic` as YM music (`stdlconv midi`, or `opm` for YM2151 logs). MOD, OGG and MP3 music have no path: re-score via MIDI. A plain ST has no sample playback: effects go silent there, or become YM effects (`STDL_PlaySfx`) |
+| SDL_mixer | the shim (`include/compat/SDL_mixer.h`) plays `Mix_` chunks on STDL's voices (DMA sound: an STE or later) and `Mix_PlayMusic` as YM music (`stdlconv midi`, or `opm` for YM2151 logs). OGG and MP3 music have no path: re-score via MIDI. A ProTracker module plays as it is on the voices (`STDL_Module`) where there is DMA sound. A plain ST has no sample playback: effects go silent there, or become YM effects (`STDL_PlaySfx`) |
 | threads, `SDL_AddTimer` | no threads; timer callbacks run only inside `SDL_Delay`. Drive the game from its main loop and `STDL_GetTicks` |
 | OpenGL | not there |
 | two joysticks, or analogue sticks and hats | one digital stick in the joystick port with one button (`STDL_GetJoystickState(0)`) until the program asks for more: `STDL_SetNumJoysticks(2)` makes the mouse-port stick joystick 1 and turns the mouse off while there are two, so two players cannot have the mouse too; more are Xpad pads, where a provider has them - up to four joysticks with the pads merged into the ports' (the default), six apart (`STDL_UseJoystickMerge(0)`). Analogue sticks, triggers, a hat and 13 buttons come only from an Xpad pad (`STDL_HasPad`) |
@@ -1456,6 +1456,20 @@ first.
   `STDL_GetMusicRegisters(regs)` returns the stream's 14 registers
   for VU meters without touching the chip; volumes 8-10 with bit 4
   set follow the envelope. `examples/musicvu.c`.
+- Module music: `STDL_LoadModule("TUNE.MOD")` (or
+  `STDL_ModuleFromMemory`, played where it lies) and
+  `STDL_PlayModule(m, loops)` play a four-channel ProTracker module on
+  the voices, which must be open (`STDL_OpenVoices`): its channels are
+  the four voices, its sequencer their tick. `STDL_PauseModule`,
+  `STDL_ResumeModule`, `STDL_VolumeModule` (0-128; at 128 a channel's
+  full volume is a voice at 32, so the four mix as bytes and cannot
+  clip) and `STDL_ModulePosition` (position * 256 + row). Halt it with
+  `STDL_HaltModule` before `STDL_FreeModule`, which halts it anyway;
+  closing the voices stops it too. The cost is the voices': measured
+  with `examples/moddemo.c` in Hatari, 17% of an 8MHz STE at 6258Hz
+  and 31% at 12517, 10% and 17% of a Mega STE, 3% of a TT and 7% of a
+  Falcon at 12517. DMA sound only: give a plain ST the tune as YM
+  music, converted from MIDI.
 - Sound effects: `STDL_SpeakerOn/Off` = PC-speaker idiom on voice A;
   `STDL_PlaySfx` = step sequences (tone or noise) on auto voices;
   give it a `noises` array (v1.12.0) and each step has its own
@@ -1976,6 +1990,17 @@ What a program written against an older STDL changes to build against
 a newer one, newest release first. A release that changes a call
 already released says so here, with what a caller changes; the build
 finds every old use.
+
+### v1.38.0: ProTracker modules
+
+New, with nothing to change: `STDL_Module` (`<stdl/stdl_module.h>`):
+`STDL_LoadModule`, `STDL_ModuleFromMemory`, `STDL_FreeModule`,
+`STDL_PlayModule`, `STDL_HaltModule`, `STDL_PauseModule`,
+`STDL_ResumeModule`, `STDL_PausedModule`, `STDL_PlayingModule`,
+`STDL_VolumeModule` and `STDL_ModulePosition`, a four-channel
+ProTracker module on the voices. `examples/moddemo.c` (MODDEMO) shows
+them. A program with a sequencer of its own on the voices keeps it:
+the player takes the voice tick only while a module plays.
 
 ### v1.37.0: a split
 

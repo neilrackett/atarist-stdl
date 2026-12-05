@@ -87,8 +87,9 @@ it calls.
   changes held for the vertical blank (`STDL_StagePalette`).
 - **Sound**: YM music converted from MIDI or YM2151 VGM, played from memory,
   seekable and readable for meters; YM effects and live notes; and on an STE,
-  DMA samples and four mixed sample voices for module-style music
-  (`STDL_Voice`, which the SDL_mixer shim plays its chunks on).
+  DMA samples, four mixed sample voices (`STDL_Voice`, which the
+  SDL_mixer shim plays its chunks on), and ProTracker modules played
+  on them (`STDL_Module`).
 - **Input**: keyboard, mouse and joystick through SDL's own API. Modern
   controllers work through [Xpad](https://github.com/neilrackett/atarist-xpad)
   (a SidecarTridge running MD/Sidepad, for example) with analogue axes,

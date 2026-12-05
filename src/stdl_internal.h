@@ -1169,6 +1169,24 @@ static __inline__ int32_t stdl_mul16(int a, int b)
 }
 #endif
 
+/* A 32-bit value over a 16-bit one, the whole 32-bit quotient, in two
+ * divu.w: each quotient fits a word, as the first divides A's top half
+ * and the second the remainder (under B) with A's bottom half. About
+ * 300 cycles against __udivsi3's two to three times that; B not 0. */
+static __inline__ uint32_t stdl_div32x16(uint32_t a, uint16_t b)
+{
+#ifdef __m68k__
+    uint32_t hi = a >> 16, lo = a & 0xFFFFu;
+
+    __asm__("divu.w %1,%0" : "+d"(hi) : "d"(b));
+    lo |= hi & 0xFFFF0000u;         /* the remainder over the bottom half */
+    __asm__("divu.w %1,%0" : "+d"(lo) : "d"(b));
+    return ((hi & 0xFFFFu) << 16) | (lo & 0xFFFFu);
+#else
+    return a / b;
+#endif
+}
+
 /* A 32-bit value times a 16-bit one in two mulu.w, for the frame
  * and variant offsets into sprite data, whose frame size can pass
  * sixteen bits: about 150 cycles against __mulsi3's 270-plus. */
@@ -1654,6 +1672,20 @@ extern uint8_t stdl_sample_doubled;
 void stdl_voice_start(int v, const int8_t *data, uint32_t len,
                       uint32_t loop_off, uint32_t loop_len,
                       uint32_t freq, uint8_t vol, int repeats);
+
+/* stdl_voice_start with its 16.16 step against the device's rate
+ * given, not a rate to divide, and its first frame START (a module's
+ * sample offset); a playing voice's step changed; the device's rate, 0
+ * while closed; whether the voices are open with FN as their tick (a
+ * close forgets it, and a program may have set its own since). The
+ * module player's (module.c) */
+void stdl_voice_play(int v, const int8_t *data, uint32_t len,
+                     uint32_t loop_off, uint32_t loop_len,
+                     uint32_t step, uint8_t vol, int repeats,
+                     uint32_t start);
+void stdl_voice_step(int v, uint32_t step);
+int stdl_voice_rate(void);
+int stdl_voice_ticking(void (*fn)(void *));
 
 /* the voice mixer's switches for its tests (tests/host/test_voice.c,
  * tests/hatari/voicechk.c), each turning one feature off: the asm

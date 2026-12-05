@@ -133,6 +133,31 @@ const int8_t *stdl_host_voltab(void)
 {
     return vc.voltab;
 }
+
+/* a voice as the module player left it (test_module.c): what it plays,
+ * where, to where, its step, and its volume row as the 0..64 it was
+ * given */
+int stdl_host_voice(int v, const int8_t **data, uint32_t *pos,
+                    uint32_t *end, uint32_t *step, int *vol)
+{
+    const voice_t *p = &vc.v[v];
+
+    *data = p->data;
+    *pos = p->pos;
+    *end = p->end;
+    *step = p->step;
+    *vol = -1;
+    if (p->vt != NULL) {
+        int i;
+
+        for (i = 0; i <= 64; i++) {
+            if (VT_ROW(i) == p->vt) {
+                *vol = i;
+            }
+        }
+    }
+    return p->active;
+}
 #endif
 
 /* refills that arrived too late to stay ahead of the play head;
@@ -898,20 +923,15 @@ int STDL_VoicesPaused(void)
     return vc.paused;
 }
 
-/* STDL_SetVoice with a loop count: the loop comes round `repeats`
- * more times, then the voice ends (-1: until stopped). Set in the same
- * masked store as the rest of the voice, so even a sound shorter than
- * a block is counted exactly - provided a step is no longer than the
- * loop, since one wrap counts one pass however many it skips. At the
- * device rate, as the SDL_mixer layer plays every chunk, it always
- * is. Internal: Mix_PlayChannel(channel, chunk, loops) is this with
- * loops. */
-void stdl_voice_start(int v, const int8_t *data, uint32_t len,
-                      uint32_t loop_off, uint32_t loop_len,
-                      uint32_t freq, uint8_t vol, int repeats)
+/* a voice started: its step worked out by the caller, its first frame
+ * START (0, or a module's sample offset) */
+void stdl_voice_play(int v, const int8_t *data, uint32_t len,
+                     uint32_t loop_off, uint32_t loop_len,
+                     uint32_t step, uint8_t vol, int repeats,
+                     uint32_t start)
 {
     voice_t *p;
-    uint32_t end, loopstart, loopsize, step;
+    uint32_t end, loopstart, loopsize;
     const int8_t *vt;
     int16_t rep;
     uint16_t sr;
@@ -920,7 +940,7 @@ void stdl_voice_start(int v, const int8_t *data, uint32_t len,
         return;
     }
     p = &vc.v[v];
-    if (data == NULL || len == 0 || freq == 0) {
+    if (data == NULL || len == 0 || step == 0) {
         p->active = 0;
         return;
     }
@@ -933,24 +953,16 @@ void stdl_voice_start(int v, const int8_t *data, uint32_t len,
     if (loop_len > len - loop_off) {
         loop_len = len - loop_off;
     }
+    if (start >= len) {
+        p->active = 0;          /* an offset past the sample's end */
+        return;
+    }
     if (vol > 64) {
         vol = 64;
     }
-    /*
-     * Everything is worked out before interrupts go off, so only the
-     * stores are masked. The step's division is a __udivsi3 call, a
-     * scanline or so on an 8MHz machine, and it used to sit inside
-     * the mask: a module player retriggering from the tick put these
-     * calls about 2ms into the frame, where an open top border's
-     * Timer A lands, and held it off past its grace - the border was
-     * lost about one frame in forty with a tick timed to hit it
-     * (tests/hatari/ovvoice.c sweeps the calls across the window;
-     * none now).
-     */
     end = len << 16;
     loopstart = loop_off << 16;
     loopsize = loop_len << 16;
-    step = (freq << 16) / (uint32_t)vc.dma_freq;
     vt = VT_ROW(vol);
     rep = (int16_t)((repeats < 0) ? -1 : (repeats > 0x7FFF ? 0x7FFF : repeats));
     sr = stdl_int_off();
@@ -973,7 +985,7 @@ void stdl_voice_start(int v, const int8_t *data, uint32_t len,
     }
     p->active = 0;              /* keep the mixer off a half-set voice */
     p->data = data;
-    p->pos = 0;
+    p->pos = start << 16;
     p->end = end;
     p->loopstart = loopstart;
     p->loopsize = loopsize;
@@ -982,6 +994,51 @@ void stdl_voice_start(int v, const int8_t *data, uint32_t len,
     p->repeats = rep;
     p->active = 1;
     stdl_int_restore(sr);
+}
+
+/* STDL_SetVoice with a loop count: the loop comes round `repeats`
+ * more times, then the voice ends (-1: until stopped). Set in the same
+ * masked store as the rest of the voice, so even a sound shorter than
+ * a block is counted exactly - provided a step is no longer than the
+ * loop, since one wrap counts one pass however many it skips. At the
+ * device rate, as the SDL_mixer layer plays every chunk, it always
+ * is. Internal: Mix_PlayChannel(channel, chunk, loops) is this with
+ * loops. */
+void stdl_voice_start(int v, const int8_t *data, uint32_t len,
+                      uint32_t loop_off, uint32_t loop_len,
+                      uint32_t freq, uint8_t vol, int repeats)
+{
+    /*
+     * Everything is worked out before interrupts go off, so only the
+     * stores are masked. The step's division, a __udivsi3 call then (a
+     * scanline or so on an 8MHz machine), used to sit inside the mask:
+     * a module player retriggering from the tick put these calls about
+     * 2ms into the frame, where an open top border's Timer A lands, and
+     * held it off past its grace - the border was lost about one frame
+     * in forty with a tick timed to hit it (tests/hatari/ovvoice.c
+     * sweeps the calls across the window; none now). Closed, the rate
+     * is 0 and nothing divides: the step's 0 is refused there anyway.
+     */
+    stdl_voice_play(v, data, len, loop_off, loop_len,
+                    vc.open ? stdl_div32x16(freq << 16, (uint16_t)vc.dma_freq) : 0,
+                    vol, repeats, 0);
+}
+
+void stdl_voice_step(int v, uint32_t step)
+{
+    if (vc.open && v >= 0 && v < STDL_VOICES && step != 0) {
+        vc.v[v].step = step;
+    }
+}
+
+int stdl_voice_rate(void)
+{
+    return vc.open ? vc.dma_freq : 0;
+}
+
+int stdl_voice_ticking(void (*fn)(void *))
+{
+    return vc.open && vc.tick == fn;
 }
 
 void STDL_SetVoice(int v, const int8_t *data, uint32_t len,
@@ -1008,8 +1065,8 @@ int STDL_VoiceActive(int v)
 
 void STDL_SetVoiceFreq(int v, uint32_t freq)
 {
-    if (vc.open && v >= 0 && v < STDL_VOICES && freq != 0) {
-        vc.v[v].step = (freq << 16) / (uint32_t)vc.dma_freq;
+    if (vc.open) {
+        stdl_voice_step(v, stdl_div32x16(freq << 16, (uint16_t)vc.dma_freq));
     }
 }
 

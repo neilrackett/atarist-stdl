@@ -310,6 +310,48 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
   Any call a tick or ISR might make does its arithmetic first and
   masks only the stores. `tests/hatari/ovvoice.c` sweeps retriggers
   across the window.
+- **The module player is the voice tick's, and only while it plays**
+  (`src/module.c`, `STDL_Module`, December 2026). It reads a row or
+  its effects at each of the song's ticks and tells a voice only what
+  changed: a note through `stdl_voice_play` (the 16.16 step given, so
+  nothing divides inside the voices' mask, and the start a 9xx offset
+  asks), a slide through `stdl_voice_step`, a volume through
+  `STDL_SetVoiceVolume`. A step is the Paula clock times 65,536 over
+  the rate (worked out once a song) over the period: two `divu.w`,
+  where `__udivsi3` is two to three times that, and only when a
+  period changed. `STDL_CloseVoices` forgets the tick, so the player
+  asks `stdl_voice_ticking` whether the tick is still its own before
+  it reports playing or takes the tick away: a program that opened the
+  voices again and set a tick of its own keeps it.
+  - **Its test is a model of ProTracker's rows**, not of its code:
+    `test_module` writes modules into memory and reads each channel's
+    period and volume and each voice's sample, position, end, step
+    and volume after every VBL, with the play head outside the ring so
+    nothing moves a voice but the player. Its first run passed
+    everything, so the player was broken 28 ways on purpose (the
+    tempo's accumulator, the arpeggio, the vibrato's sign and its
+    memory, the pattern loop's count, the retrigger, the sample
+    offset, the volume table, the end of a song, the loops, the
+    break's decimal row, the pattern delay, the slides' clamps...),
+    and seven passed. Each has a check now and fails it.
+  - **Reworked after a review, it was compared with itself**: vibrato
+    and tremolo one oscillator, E9x, ECx and EDx one countdown, the
+    slides shared, playing and paused one state. A host program played
+    300 random modules through the player before and after, and printed
+    each channel's period and volume and each voice's sample, position,
+    end, step and volume after every VBL: 450,000 lines, the same. The
+    comparison found each of five breakages `test_module` let through
+    (the vibrato's second half, the tremolo's depth, 5xy's and 6xy's
+    volume slide, a period between two notes), which have checks now,
+    as does the ramp wave (E41). It is not in the tree; the next rework
+    of the player wants the same.
+  - **What it costs** is mostly the voices' mixing: MODDEMO counts a
+    busy loop for a second before the tune and a second during it.
+    In Hatari (EmuTOS), 30.6% of an STE at 12517Hz and 17.3% at
+    6258Hz, 16.8% and 9.7% of a Mega STE, 2.8% of a TT and 7.0% of a
+    Falcon at 12517Hz. The tune's samples are short loops, which the
+    voices copy out (`XLOOP_MIN`), and at the default volume its
+    channels mix as bytes.
 - **Hatari's video counter reads are not cycle-correct at 16MHz.**
   `Video_CalculateAddress` compares CPU cycles against 8MHz line
   positions, so under `--machine megaste` (or `--cpuclock 16`)

@@ -139,13 +139,25 @@ stop trying and redesign instead.
   drums (instruments that keep to one or two pitches, or are tuned
   inharmonically) sound as noise or falling tones - and where
   `STDL_PlaySfx` puts effects first. Chords keep one note. Streams replay at 50Hz and
-  assume a 50Hz display (colour low resolution). There is no MOD /
-  OGG / MP3 path: sample-based music has no YM equivalent. STDL plays
+  assume a 50Hz display (colour low resolution). There is no OGG or
+  MP3 path, and sample-based music has no YM equivalent. STDL plays
   no SNDH or YM files either, only its own streams, so music reaches
-  it as MIDI (`stdlconv midi`: write or re-score it in any sequencer
-  that saves a MIDI file, and expect a chiptune cover) or as a YM2151
-  log (`stdlconv opm`). A sample sequencer of a program's own on
-  `STDL_Voice` (an STE or later) is the other way.
+  the YM2149 as MIDI (`stdlconv midi`: write or re-score it in any
+  sequencer that saves a MIDI file, and expect a chiptune cover) or as
+  a YM2151 log (`stdlconv opm`). With DMA sound (an STE or later) a
+  four-channel ProTracker module plays as it is on the voices
+  (`STDL_Module`), or a sample sequencer of a program's own on
+  `STDL_Voice`.
+* `STDL_Module` plays the 31-sample, four-channel formats ("M.K.",
+  "M!K!", "FLT4", "4CHN"): not the 15-sample Soundtracker modules, nor
+  six or eight channels, nor S3M, XM or IT. It has ProTracker's effects
+  but panning (8xx, everything is mono), the Amiga's filter (E0x),
+  glissando (E3x) and two that did nothing (E8x, EFx). The tick is the
+  voices' 50Hz, so a tempo other than 125 runs its ticks on that grid
+  (two in one 50th, none in the next) rather than at its own spacing,
+  and a sample plays its first 65,535 bytes at most. It needs all four
+  voices and their tick: no `STDL_SetVoice` or `Mix_` chunks beside
+  it.
 * Effects share the three YM voices with music: a playing effect
   owns its voice (music skips it, then gets it back with its state
   restored). The speaker is always voice A; `STDL_PlaySfx` prefers

@@ -49,7 +49,8 @@ LIBSRCS = src/video.c src/surface.c src/draw.c src/blit.c \
           src/planes8tile.c src/asset8.c src/tall4.c src/tallst.c src/wide4.c \
           src/hz38400.c src/rowcopy.c src/planes8row.c src/overlap.c \
           src/overlap4.c src/overlap8.c src/banner.c src/blitrects.c \
-          src/spriteshape.c src/fontex.c src/samplepos.c src/pattern.c
+          src/spriteshape.c src/fontex.c src/samplepos.c src/pattern.c \
+          src/module.c
 # Objects live under obj/, mirroring each source's own path. Sources
 # now come from two places, this repo and the xpad submodule, and
 # building beside the source would drop .o files inside lib/xpad. The
@@ -72,7 +73,7 @@ EXAMPLES = dist/TBITMAP.TOS dist/GRAYWIN.TOS dist/TESTWIN.TOS \
            dist/RASTERS.TOS dist/RESPDEMO.TOS dist/OVHOST.TOS \
            dist/STARTER.TOS dist/JOYBOXES.TOS dist/MULDIV.TOS \
            dist/WIDEDEMO.TOS dist/TSPRITEW.TOS dist/FXDEMO.TOS \
-           dist/MIXAHEAD.TOS dist/SPLIT.TOS
+           dist/MIXAHEAD.TOS dist/SPLIT.TOS dist/MODDEMO.TOS
 
 # Pinned, not left to ordering: a rule added above this one would
 # silently become the default goal, and `make` would then build
@@ -517,6 +518,8 @@ dist/WIDEDEMO.TOS: examples/widedemo.c $(LIB)
 dist/FXDEMO.TOS: examples/fxdemo.c $(LIB)
 	$(CC) $(CFLAGS) -o $@ $< $(LIB) && $(STRIP) $@
 dist/MIXAHEAD.TOS: examples/mixahead.c $(LIB)
+	$(CC) $(CFLAGS) -o $@ $< $(LIB) && $(STRIP) $@
+dist/MODDEMO.TOS: examples/moddemo.c $(LIB)
 	$(CC) $(CFLAGS) -o $@ $< $(LIB) && $(STRIP) $@
 dist/OPLDEMO.TOS: examples/opldemo.c $(LIB)
 	$(CC) $(CFLAGS) -Iinclude/compat -o $@ $< $(LIB) && $(STRIP) $@

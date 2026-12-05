@@ -36,13 +36,6 @@ static int failures;
     } \
 } while (0)
 
-static int ticks_seen;
-static void count_tick(void *ud)
-{
-    (void)ud;
-    ticks_seen++;
-}
-
 static void open_fresh(void)
 {
     STDL_CloseVoices();

@@ -74,4 +74,13 @@ static uint16_t voice_period(int v)
                       | ((stdl_host_ym[2 * v + 1] & 0x0F) << 8));
 }
 
+/* a voice tick (STDL_SetVoiceTick) that counts its calls */
+static int ticks_seen;
+
+static void count_tick(void *ud)
+{
+    (void)ud;
+    ticks_seen++;
+}
+
 #endif

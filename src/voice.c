@@ -483,18 +483,20 @@ static const int8_t *loop_written_out(voice_t *v)
 }
 
 /* one voice through the block into dst - mixacc or the ring, as mode
- * says - looping or ending as it goes. Inlined into one function per
- * kind of block (below), so the word blocks a module mixes compile to
- * what they were before the byte blocks existed. */
+ * says - looping or ending as it goes; or, with skip, through the block
+ * unmixed, its position moved on by the steps each run would have
+ * taken, through the same wraps and to the same end. Inlined into one
+ * function per kind of block (below), so the word blocks a module
+ * mixes compile to what they were before the byte blocks existed. */
 static __inline__ __attribute__((always_inline))
-void voice_mix(voice_t *v, int mode, void *dst, const int bytes)
+void voice_mix(voice_t *v, int mode, void *dst, const int bytes, const int skip)
 {
     const int8_t *vt = v->vt;
     const int8_t *data = v->data;
     uint32_t pos = v->pos, step = v->step, end = v->end;
     int n = 0;
 #ifdef __m68k__
-    const voice_run_fn run_fn = voice_runner(step, bytes);
+    const voice_run_fn run_fn = skip ? NULL : voice_runner(step, bytes);
 #endif
 
     while (n < BLOCK_FRAMES) {
@@ -535,15 +537,19 @@ void voice_mix(voice_t *v, int mode, void *dst, const int bytes)
         if (stdl_mul32x16(step, (uint16_t)(run - 1)) >= end - pos) {
             run = frames_left(end - pos, step);
         }
+        if (skip) {
+            pos += stdl_mul32x16(step, (uint16_t)run);
+        } else {
 #ifdef __m68k__
-        pos = run_fn(bytes ? (void *)((int8_t *)dst + n)
-                           : (void *)((int16_t *)dst + n),
-                     data, vt, pos, step, run, mode);
+            pos = run_fn(bytes ? (void *)((int8_t *)dst + n)
+                               : (void *)((int16_t *)dst + n),
+                         data, vt, pos, step, run, mode);
 #else
-        pos = voice_run_c(bytes ? (void *)((int8_t *)dst + n)
-                                : (void *)((int16_t *)dst + n),
-                          data, vt, pos, step, run, mode);
+            pos = voice_run_c(bytes ? (void *)((int8_t *)dst + n)
+                                    : (void *)((int16_t *)dst + n),
+                              data, vt, pos, step, run, mode);
 #endif
+        }
         n += run;
     }
     v->pos = pos;
@@ -552,41 +558,62 @@ void voice_mix(voice_t *v, int mode, void *dst, const int bytes)
 static __attribute__((noinline))
 void voice_mix_w(voice_t *v, int mode)
 {
-    voice_mix(v, mode, mixacc, 0);
+    voice_mix(v, mode, mixacc, 0, 0);
 }
 
 static __attribute__((noinline))
 void voice_mix_b(voice_t *v, int mode, int8_t *dst)
 {
-    voice_mix(v, mode, dst, 1);
+    voice_mix(v, mode, dst, 1, 0);
 }
 
-/* mix one quarter of the ring; returns 0 if it wrote pure silence,
- * which is what the deferred stop in the tick below waits for */
+/* a voice at volume 0, whose row is zeroes, through the block: it adds
+ * nothing, so it is not mixed, only moved on. Mixed, it cost what a
+ * heard voice does - a module's channel faded out or cut by C00 or ECx
+ * among them - 1.1ms a block on an STE, where moved on it is 0.16ms
+ * (VOICECHK). */
+static __attribute__((noinline))
+void voice_skip(voice_t *v)
+{
+    voice_mix(v, MIX_BADD, NULL, 1, 1);
+}
+
+/* mix one quarter of the ring; returns 0 if it wrote pure silence with
+ * no voice playing, which is what the deferred stop in the tick below
+ * waits for */
 static int mix_block(int8_t *dst)
 {
     int active = 0, mode;
+    uint8_t heard = 0;              /* a bit for each voice to mix */
     uint32_t rows = 0;
     int i, n;
 
     for (i = 0; i < STDL_VOICES; i++) {
-        if (vc.v[i].active) {
-            active++;
-            /* the volumes, as their rows' offsets (VT_ROW): from the
-             * rows themselves, so a volume changed under the mix
-             * cannot disagree with the row it reads */
-            rows += (uint32_t)(vc.v[i].vt - vc.voltab);
+        voice_t *const v = &vc.v[i];
+
+        if (!v->active) {
+            continue;
+        }
+        active = 1;
+        /* the volumes, as their rows' offsets (VT_ROW): from the rows
+         * themselves, so a volume changed under the mix cannot
+         * disagree with the row it reads */
+        if (v->vt != vc.voltab || (stdl_voice_test & STDL_VT_NOSKIP)) {
+            heard |= (uint8_t)(1 << i);
+            rows += (uint32_t)(v->vt - vc.voltab);
+        } else {
+            voice_skip(v);
         }
     }
-    if (active == 0) {
+    if (heard == 0) {
         memset(dst, 0, BLOCK_FRAMES);
-        return 0;
+        return active;
     }
     if (rows <= VT_OFFSET(128) && !(stdl_voice_test & STDL_VT_WORDS)) {
         /* no sum that can clip: straight into the ring (see above) */
         mode = MIX_BSTORE;
         for (i = 0; i < STDL_VOICES; i++) {
-            if (vc.v[i].active) {
+            if (heard & (1 << i)) {
                 voice_mix_b(&vc.v[i], mode, dst);
                 mode = MIX_BADD;
             }
@@ -595,7 +622,7 @@ static int mix_block(int8_t *dst)
     }
     mode = MIX_WSTORE;
     for (i = 0; i < STDL_VOICES; i++) {
-        if (vc.v[i].active) {
+        if (heard & (1 << i)) {
             voice_mix_w(&vc.v[i], mode);
             mode = MIX_WADD;
         }

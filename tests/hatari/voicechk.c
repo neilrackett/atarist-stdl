@@ -19,8 +19,9 @@
  *
  * Then it times both, four voices a block, with the device paused so
  * the VBL leaves the voices alone, and each of the mixer's shortcuts
- * against its switch: the byte mix (four voices at 16) and the
- * short-loop copies (16-frame loops).
+ * against its switch: the byte mix (four voices at 16), the short-loop
+ * copies (16-frame loops) and the silent voices moved on unmixed (four
+ * at volume 0).
  *
  * The result goes to VOICECHK.TXT beside the program, and the screen
  * turns green for a pass or red for a failure; any key quits. Needs
@@ -211,6 +212,9 @@ int main(void)
         fprintf(f, "400 blocks, 4 voices, 16-frame loops: copies %ldms, none %ldms\n",
                 time_mix(0, 400, STDL_VOICES, 0, 16, 16),
                 time_mix(STDL_VT_NOXLOOP, 400, STDL_VOICES, 0, 16, 16));
+        fprintf(f, "400 blocks, 4 voices at 0: moved on %ldms, mixed %ldms\n",
+                time_mix(0, 400, STDL_VOICES, 0, 0, SLEN),
+                time_mix(STDL_VT_NOSKIP, 400, STDL_VOICES, 0, 0, SLEN));
         fclose(f);
     }
     setup(0, 0);

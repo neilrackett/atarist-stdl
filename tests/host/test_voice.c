@@ -615,6 +615,65 @@ int main(void)
         STDL_CloseVoices();
     }
 
+    /* A voice at volume 0 is not mixed, only moved on. The same random
+     * voices, some of them silent, mixed so and with every voice mixed
+     * must fill the ring alike - and stay alike once the silent ones
+     * are turned up and the others down, then all up: a voice moved on
+     * unmixed must be where mixing would have left it, through its
+     * wraps, its loop's passes and its end. */
+    {
+        static int8_t smp[4][3000];
+        static int8_t got[2][40][RING];
+        vcase vs[4];
+        uint8_t later[4];
+        int reps[4];
+        int c, v, silent = 0;
+        rnd_seed = 0x0BADF00Du;
+        for (v = 0; v < 4; v++) {
+            fill_random(smp[v], 3000);
+        }
+        for (c = 0; c < 48; c++) {
+            int pass;
+            for (v = 0; v < 4; v++) {
+                uint32_t r;
+                vs[v].data = smp[v];
+                vs[v].len = 1 + rnd() % 3000;
+                vs[v].loop = rnd() % vs[v].len;
+                r = rnd();
+                vs[v].llen = (r & 1) ? 1 + (r >> 1) % (vs[v].len - vs[v].loop) : 0;
+                vs[v].freq = 1500 + rnd() % 30000;
+                vs[v].vol = (uint8_t)((rnd() & 1) ? 0 : 1 + rnd() % 32);
+                later[v] = (uint8_t)(1 + rnd() % 32);
+                reps[v] = (int)(rnd() % 4) - 1;     /* until stopped, or 0-2 */
+                silent += vs[v].vol == 0;
+            }
+            for (pass = 0; pass < 2; pass++) {
+                stdl_voice_test = pass ? STDL_VT_NOSKIP : 0;
+                open_fresh();
+                for (v = 0; v < 4; v++) {
+                    stdl_voice_start(v, vs[v].data, vs[v].len, vs[v].loop, vs[v].llen,
+                                     vs[v].freq, vs[v].vol, reps[v]);
+                }
+                mix_blocks(got[pass], 0, 20);
+                for (v = 0; v < 4; v++) {
+                    STDL_SetVoiceVolume(v, vs[v].vol != 0 ? 0 : later[v]);
+                }
+                mix_blocks(got[pass], 20, 30);
+                for (v = 0; v < 4; v++) {
+                    STDL_SetVoiceVolume(v, later[v]);
+                }
+                mix_blocks(got[pass], 30, 40);
+            }
+            stdl_voice_test = 0;
+            if (memcmp(got[0], got[1], sizeof(got[0])) != 0) {
+                CHECK(0, "silent voice case %d (volumes %d %d %d %d) differs from "
+                      "the voices mixed", c, vs[0].vol, vs[1].vol, vs[2].vol, vs[3].vol);
+            }
+        }
+        CHECK(silent >= 60, "only %d silent voices", silent);
+        STDL_CloseVoices();
+    }
+
     STDL_CloseVoices();
     CHECK(!STDL_VoicesOpen(), "still open after close");
     CHECK(!stdl_host_dma_running, "DMA still running after close");

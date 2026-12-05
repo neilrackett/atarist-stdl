@@ -1689,8 +1689,9 @@ int stdl_voice_ticking(void (*fn)(void *));
 
 /* the voice mixer's switches for its tests (tests/host/test_voice.c,
  * tests/hatari/voicechk.c), each turning one feature off: the asm
- * inner loops (target only), the byte mix, the short-loop copies */
-enum { STDL_VT_C = 1, STDL_VT_WORDS = 2, STDL_VT_NOXLOOP = 4 };
+ * inner loops (target only), the byte mix, the short-loop copies, the
+ * silent voices moved on unmixed */
+enum { STDL_VT_C = 1, STDL_VT_WORDS = 2, STDL_VT_NOXLOOP = 4, STDL_VT_NOSKIP = 8 };
 extern int stdl_voice_test;
 
 /* bulk sample conversion to signed 8-bit mono/stereo frames at a

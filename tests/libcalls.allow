@@ -68,10 +68,9 @@ ring.o fill_frames __udivsi3 1
 ring.o fill_frames __umodsi3 1
 sfx.o STDL_SpeakerOn __divsi3 1
 voice.o STDL_OpenVoices __mulsi3 1
-voice.o STDL_SetVoiceFreq __udivsi3 1       # step = (freq << 16) / rate
-voice.o stdl_voice_start __udivsi3 1
 voice.o voice_mix_b __umodsi3 1
 voice.o voice_mix_w __umodsi3 1
+voice.o voice_skip __umodsi3 1              # a silent voice's, the same
 voice.o voice_run_c __mulsi3 4              # the asm's C twin, VOICECHK
 
 # Elsewhere

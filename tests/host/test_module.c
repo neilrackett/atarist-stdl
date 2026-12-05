@@ -594,14 +594,24 @@ static void test_effects(void)
         STDL_FreeModule(m);
     }
 
-    /* a period between two notes plays the nearer */
-    m = one(0, 420, 0, 0);
+    /* a period between two notes plays the first at or below it, as
+     * ProTracker finds it, however near the one above is; at finetune
+     * 1, that note's period in finetune 1's row */
+    m = one(0, 427, 0, 0);
     vbls(1);
-    CHECK(period_of(0) == 428, "420: %d, not C-2's 428", period_of(0));
+    CHECK(period_of(0) == 404, "427: %d, not C#2's 404", period_of(0));
     STDL_FreeModule(m);
-    m = one(0, 410, 0, 0);
+    m = one(0, 405, 0, 0);
     vbls(1);
-    CHECK(period_of(0) == 404, "410: %d, not C#2's 404", period_of(0));
+    CHECK(period_of(0) == 404, "405: %d, not C#2's 404", period_of(0));
+    STDL_FreeModule(m);
+    m = one(1, 420, 0, 0);
+    vbls(1);
+    CHECK(period_of(0) == 401, "420 at finetune 1: %d, not 401", period_of(0));
+    STDL_FreeModule(m);
+    m = one(0, 100, 0, 0);
+    vbls(1);
+    CHECK(period_of(0) == 113, "100: %d, not B-3's 113", period_of(0));
     STDL_FreeModule(m);
 
     /* 902: from byte 512; 905 is past a sample that does not loop */
@@ -698,6 +708,39 @@ static void test_effects(void)
     CHECK(period_of(0) == 418, "302 tick 5: %d", period_of(0));
     vbls(6);
     CHECK(period_of(0) == 404, "310: %d, past the target", period_of(0));
+    STDL_FreeModule(m);
+
+    /* 3FF to 410 at finetune -1: its target found in the channel's own
+     * row, one back from the first at or below, as ProTracker does -
+     * C-2's 431 there, where the note 410 plays is C#2's 407 */
+    mk(1, song, 1);
+    mk_sample(1, 1000, 0, 0, 15, 64);
+    mk_cell(0, 0, 0, 1, 856, 0, 0);
+    mk_cell(0, 1, 0, 0, 410, 0x3, 0xFF);
+    m = play(-1);
+    vbls(1);
+    CHECK(period_of(0) == 862, "C-1 at finetune -1: %d", period_of(0));
+    vbls(11);
+    CHECK(period_of(0) == 431, "3FF to 410 at finetune -1: %d, not 431",
+          period_of(0));
+    STDL_FreeModule(m);
+
+    /* 037 after 104 took C-2 to 408: the notes from C#2, the first at
+     * or below 408, not from C-2, and 408 itself each third tick */
+    mk(1, song, 1);
+    mk_sample(1, 1000, 0, 0, 0, 64);
+    mk_cell(0, 0, 0, 1, 428, 0x1, 0x04);
+    mk_cell(0, 1, 0, 0, 0, 0x0, 0x37);
+    m = play(-1);
+    vbls(6);
+    {
+        static const int want[5] = { 408, 339, 269, 408, 339 };
+
+        for (i = 0; i < 5; i++) {
+            vbls(1);
+            CHECK(period_of(0) == want[i], "104 037 tick %d: %d", i, period_of(0));
+        }
+    }
     STDL_FreeModule(m);
 
     /* 3FF from C#2 down to C-2: there in a tick, and no further */

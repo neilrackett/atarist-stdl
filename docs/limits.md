@@ -117,7 +117,8 @@ stop trying and redesign instead.
   belongs on `STDL_Voice` instead: a fixed-function four-voice
   mixer driven from the VBL, table-driven volume, no callback in
   the audio path (see stdl_voice.h), at 25% of an 8MHz STE with
-  four voices busy at 6258Hz. The SDL_mixer shim's chunks play on
+  four voices busy at 6258Hz. A voice at volume 0 is moved on and not
+  mixed, at about a seventh of a heard voice's cost. The SDL_mixer shim's chunks play on
   it, so they need no pump either. A game with no frame budget
   to spare wants `STDL_PlaySample` instead, which hands the DMA a
   buffer to read once and costs nothing per frame - at the price of
@@ -152,7 +153,10 @@ stop trying and redesign instead.
   "M!K!", "FLT4", "4CHN"): not the 15-sample Soundtracker modules, nor
   six or eight channels, nor S3M, XM or IT. It has ProTracker's effects
   but panning (8xx, everything is mono), the Amiga's filter (E0x),
-  glissando (E3x) and two that did nothing (E8x, EFx). The tick is the
+  glissando (E3x) and two that did nothing (E8x, EFx). A note is the
+  first at or below its period, as ProTracker finds it, and an
+  arpeggio that runs past B-3 stays there, where ProTracker reads on
+  into the next finetune's periods. The tick is the
   voices' 50Hz, so a tempo other than 125 runs its ticks on that grid
   (two in one 50th, none in the next) rather than at its own spacing,
   and a sample plays its first 65,535 bytes at most. It needs all four

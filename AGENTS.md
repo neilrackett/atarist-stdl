@@ -352,6 +352,22 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
     Falcon at 12517Hz. The tune's samples are short loops, which the
     voices copy out (`XLOOP_MIN`), and at the default volume its
     channels mix as bytes.
+  - **A channel at volume 0 was mixed as a heard one**, a fade's end
+    or a note cut by C00 or ECx, its voice still playing: a voice
+    reads its volume's row of the table, and row 0 is zeroes. Such a
+    voice is now moved on and not mixed (`voice_skip`), through the
+    same wraps and to the same end, at 0.16ms a block on an STE
+    against 1.1ms (VOICECHK, four voices). A game's tune with long
+    silences on a channel, timed over 60 seconds on an STE in
+    Hatari: 22.9% to 15.7% at 12517Hz, 12.8% to 9.2% at 6258Hz.
+  - **A note is ProTracker's**, not the nearest: the first period at
+    or below the row's in finetune 0's row, then played at the
+    channel's finetune; 3xx's target found in the channel's own row,
+    one back where the finetune is negative; and an arpeggio's notes
+    counted from the period as it is, slides and all, not from the
+    note the row started. The nearest note had made a detuned period
+    a note higher than ProTracker plays it, and an arpeggio after a
+    slide start from the wrong note.
 - **Hatari's video counter reads are not cycle-correct at 16MHz.**
   `Video_CalculateAddress` compares CPU cycles against 8MHz line
   positions, so under `--machine megaste` (or `--cpuclock 16`)
@@ -1765,8 +1781,8 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
   (`voice_run_c`); tests/hatari/voicechk.c runs random mixes
   through both on target, compares them byte for byte and times
   them. Rerun it after touching either. Each of the mixer's
-  shortcuts - the asm loops, the byte mix, the short-loop copies -
-  has a switch in `stdl_voice_test` (`STDL_VT_*`,
+  shortcuts - the asm loops, the byte mix, the short-loop copies, the
+  silent voices moved on unmixed - has a switch in `stdl_voice_test` (`STDL_VT_*`,
   stdl_internal.h), on the host and the machine: test_voice.c
   compares each shortcut's output with it switched off, and VOICECHK
   times each against its switch. A new shortcut gets a switch and a

@@ -130,7 +130,7 @@ typedef struct {
     uint16_t out;                   /* what plays this tick */
     uint16_t port_to;               /* 3xx's target */
     uint16_t start;                 /* the next start's frame (9xx) */
-    uint8_t  note, finetune;        /* the note's index, for 0xy */
+    uint8_t  finetune;              /* the row of periods its notes use */
     uint8_t  vol;                   /* 0..64 */
     int8_t   trem;                  /* tremolo's this tick */
     uint8_t  cmd, arg;              /* the row's effect */
@@ -162,13 +162,17 @@ static struct {
     uint8_t  voltab[65];            /* a channel's 0..64 to a voice's */
 } mp = { .volume = 128 };
 
-/* the note index nearest a period, at finetune 0: the first at or
- * below it (or the last), found by halves, then the one above where
- * that is nearer */
-static uint8_t note_of(uint16_t period)
+/*
+ * The first of a row's notes at or below a period, found by halves:
+ * ProTracker's own search, not the nearest note. A new note is the
+ * one found in finetune 0's row, then played at the channel's finetune;
+ * 3xx's target and an arpeggio's note are found in the channel's own
+ * row. 36 where the period is below the row's last, which ProTracker
+ * would read past the row for; the callers take the last.
+ */
+static uint8_t at_or_below(const uint16_t *row, uint16_t period)
 {
-    const uint16_t *row = periods[0];
-    uint8_t lo = 0, hi = 35;
+    uint8_t lo = 0, hi = 36;
 
     while (lo < hi) {
         const uint8_t mid = (uint8_t)((lo + hi) >> 1);
@@ -178,9 +182,6 @@ static uint8_t note_of(uint16_t period)
         } else {
             hi = mid;
         }
-    }
-    if (lo > 0 && row[lo - 1] - period < period - row[lo]) {
-        lo--;
     }
     return lo;
 }
@@ -309,7 +310,6 @@ static void porta(chan_t *ch)
 /* a note starts: its period, the vibrato's and tremolo's positions */
 static void start_note(chan_t *ch, uint8_t n, uint16_t start)
 {
-    ch->note = n;
     ch->period = periods[ch->finetune][n];
     ch->start = start;
     ch->trigger = 1;
@@ -344,10 +344,24 @@ static void row_start(void)
             ch->finetune = y;
         }
         if (period != 0) {
-            const uint8_t n = note_of(period);
+            uint8_t n = at_or_below(periods[0], period);
 
+            if (n > 35) {
+                n = 35;
+            }
             if (cmd == 0x3 || cmd == 0x5) {
-                ch->port_to = periods[ch->finetune][n];
+                /* in the channel's own row, where a negative
+                 * finetune's are higher: one back there */
+                const uint16_t *row = periods[ch->finetune];
+
+                n = at_or_below(row, period);
+                if (n > 35) {
+                    n = 35;
+                }
+                if ((ch->finetune & 8) && n > 0) {
+                    n--;
+                }
+                ch->port_to = row[n];
             } else if (cmd == 0xE && x == 0xD && y != 0) {
                 ch->count = y;              /* EDx: at tick y */
                 ch->delay_note = n;
@@ -459,10 +473,17 @@ static void row_tick(void)
         ch->trem = 0;
         switch (ch->cmd) {
         case 0x0:
-            if (arg != 0) {
-                int n = ch->note + (mp.arp == 1 ? x : mp.arp == 2 ? y : 0);
+            /* the note at or below the period as it is, slides and
+             * all, then x or y notes up; the period itself at tick 0
+             * of each three */
+            if (arg != 0 && mp.arp != 0) {
+                const uint16_t *row = periods[ch->finetune];
+                uint8_t n = at_or_below(row, ch->period);
 
-                off = periods[ch->finetune][n > 35 ? 35 : n] - ch->period;
+                if (n <= 35) {
+                    n = (uint8_t)(n + (mp.arp == 1 ? x : y));
+                    off = row[n > 35 ? 35 : n] - ch->period;
+                }
             }
             break;
         case 0x1:

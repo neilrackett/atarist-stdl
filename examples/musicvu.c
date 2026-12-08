@@ -21,6 +21,12 @@
  * LEFT and RIGHT jump five seconds (STDL_SeekMusic: every voice is
  * right straight away, not just the ones the next frame changes),
  * SPACE pauses, ESC quits.
+ *
+ * On a TT, T turns its internal speaker on and off, and the box at the
+ * top right is lit while it is on. STDL_Init turns it off and the exit
+ * puts it back as it was; STDL_UseTTSpeaker returns the speaker's
+ * state as it was, which is all a toggle needs. A game would offer it
+ * on its options screen, on a TT only (is_tt).
  */
 
 #include <stdio.h>
@@ -62,6 +68,7 @@ int main(int argc, char *argv[])
     uint32_t bytes;
     void *stm;
     int len, quit = 0;
+    int tt;
 
     (void)argc;
     (void)argv;
@@ -71,6 +78,7 @@ int main(int argc, char *argv[])
         return 1;
     }
     STDL_SetColours(s, pal, 0, 4);
+    tt = STDL_GetMachineInfo()->is_tt;
     stm = load_file("DEMO.STM", &bytes);
     m = stm != NULL ? STDL_MusicFromMemory(stm, bytes) : NULL;
     if (m == NULL || STDL_PlayMusic(m, -1) < 0) {
@@ -109,6 +117,9 @@ int main(int argc, char *argv[])
                     STDL_PauseMusic();
                 }
                 break;
+            case STDLK_t:
+                STDL_UseTTSpeaker(!STDL_UseTTSpeaker(-1));
+                break;
             default:
                 break;
             }
@@ -132,6 +143,13 @@ int main(int argc, char *argv[])
         r.w = STDL_DivU16(STDL_MulU16(at, 320), (unsigned)len);
         r.h = 6;
         STDL_FillRect(s, &r, 2);
+        if (tt && STDL_UseTTSpeaker(-1)) {
+            r.x = 296;
+            r.y = 8;
+            r.w = 16;
+            r.h = 8;
+            STDL_FillRect(s, &r, 2);
+        }
         STDL_Flip();
     }
 

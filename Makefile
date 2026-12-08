@@ -42,7 +42,7 @@ LIBSRCS = src/video.c src/surface.c src/draw.c src/blit.c \
           src/voice.c $(XPAD)/xpad.c src/stdl_xpad.c src/overscan.c \
           src/hwscroll.c src/tone.c src/cpuspeed.c src/opl.c \
           src/refresh.c src/mouse.c src/joysticks.c src/joymerge.c \
-          src/joydev.c src/joyread.c \
+          src/joydev.c src/joyread.c src/ttspeaker.c \
           src/stram.c src/wav.c src/ring.c \
           src/palstage.c src/polygon.c src/polypat.c src/raster.c src/split.c \
           src/spritebatch.c src/responsive.c src/planes8.c src/planes8ex.c \

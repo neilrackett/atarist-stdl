@@ -60,7 +60,8 @@ object already linked, set by the new object.
 1. **`STDL_Init`** takes supervisor mode (asking `Super(1)` first, since
    `Super(0)` is a toggle) and keeps it until exit. It reads the cookie
    jar for the machine and its sound, switches a Mega STE to 16MHz,
-   starts the 200Hz clock, records whether there is a BLiTTER (never a
+   turns a TT's internal speaker off (`STDL_UseTTSpeaker`), starts the
+   200Hz clock, records whether there is a BLiTTER (never a
    Falcon's) and where ST RAM ends, and measures a TT's or a Falcon's
    display rate. It installs the terminate handler and an `atexit`.
 2. **`STDL_SetVideoMode`** offers the mode to the responsive screen

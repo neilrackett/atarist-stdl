@@ -693,6 +693,23 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
   Each machine's run of TTCHK is about a minute; the questions Hatari
   cannot answer (a real TT's rate, Timer B, where ST Low sits on a TT
   monitor) are what to hand a tester with the hardware.
+- **A TT's internal speaker is off while a program runs**
+  (`STDL_UseTTSpeaker`, December 2026), as the maintainer's cartridge
+  programs have it: bit 6 of the YM's port A, set for off, the
+  polarity those programs found on a real TT after shipping it the
+  wrong way round. `STDL_Init` takes the bit and sets
+  it (video.c, 172 bytes in every program: the masked section written
+  `?:` was copied into both arms by gcc 4.6, 60 more), and
+  `release_hardware` puts it back, so the terminate path does too; the
+  call is `ttspeaker.o`, 192 bytes. Hatari keeps port A but has no
+  speaker: TTSPKCHK (`tests/hatari/ttspkchk.c`) checks the bit through
+  init, both switches, STDL_Quit, a user's own off and abort() in a
+  child, on Hatari's TT and ST, and failed three checks with the
+  restore left out. Its first version compared the whole port and
+  failed on EmuTOS deselecting drive B between two readings (a3 to
+  a7): compare the bit, and leave the other bits to
+  `test_ttspeaker`. A real TT has not yet run it. A Falcon's and a
+  Mega STE's speakers are left alone: their bit is unchecked.
 - **256 colours on a TT or a Falcon are eight interleaved planes: not
   two 4-plane halves, and not chunky.** Before `STDL_RESPONSIVE_COLOUR`
   was built, three layouts were tried on one port's game, 600 frames of a
@@ -2426,7 +2443,12 @@ sdl2` and the release never do.
   `MARK` (set bits under drawn pixels) - share their bit values
   between `STDL_BlitIndexed8` and `STDL_BlitSurfaceEx` so one flag
   set serves a scene built from both. Keep new ones aligned.
-- YM2149: never touch registers 14/15 (TOS floppy select); all r7
+- YM2149: never touch registers 14/15 (TOS floppy select), but for
+  one bit: a TT's internal speaker, bit 6 of port A, changed through
+  `stdl_ym_porta` (stdl_internal.h) alone - read, modify and write
+  with interrupts masked, the latch left on register 8 - on a TT
+  only. The host suite's guard on 14 and 15 (`stdl_host_ym_at`) still
+  fails any other write. All r7
   writes must preserve the port-direction bits (go through
   `stdl_ym_mix_update`). Every register write goes through
   `stdl_ym_write` or `stdl_ym_mix_update`, which mask interrupts

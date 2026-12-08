@@ -50,7 +50,7 @@ TESTS   = test_pixel test_compose test_cursor test_assets test_planes \
           test_underleak test_blitter test_dirty \
           test_voice test_ym test_tone test_sfx test_opl test_refresh \
           test_wav test_mixer test_ring test_math test_palette test_music test_polygon test_polypat test_raster test_split test_spritebatch test_blitrects test_textprop test_spriteshape test_samplepos test_fontconv test_responsive test_bank8conv \
-          test_joystick test_module
+          test_joystick test_module test_ttspeaker
 
 all: $(TESTS)
 
@@ -107,6 +107,7 @@ test_blit8:     $(SRC)/blit8.c $(SRC)/surfacefrom.c
 test_voice:     $(SRC)/voice.c $(SRC)/vbl.c
 # the module player on the voices, and a module read from a file
 test_module:    $(SRC)/module.c $(SRC)/voice.c $(SRC)/vbl.c $(SRC)/asset.c
+test_ttspeaker: $(SRC)/ttspeaker.c
 test_refresh:   $(SRC)/refresh.c $(SRC)/music.c $(SRC)/ym.c $(SRC)/asset.c
 test_ym:        $(SRC)/ym.c
 test_tone:      $(SRC)/ym.c $(SRC)/tone.c $(SRC)/sfx.c

@@ -196,6 +196,7 @@ uint8_t stdl_measure_vbl(void)
 /* Shared with src/cpuspeed.c, which holds the public call: only a
  * program that asks for it should link that. */
 int stdl_megaste_mode = 1;
+uint8_t stdl_ttspk_on;          /* off, unless asked (src/ttspeaker.c) */
 uint8_t stdl_vbl_hz = 50;       /* see stdl_internal.h */
 int     stdl_sync_want = -1;
 
@@ -431,6 +432,7 @@ static void release_hardware(void)
         stdl.video_set = 0;
     }
     megaste_speedrestore();
+    stdl_ttspk_restore();
 }
 
 /*
@@ -513,6 +515,9 @@ int STDL_Init(uint32_t flags)
     }
     detect_machine();
     stdl.old_cpuspeed = megaste_speedup();
+    /* a TT's internal speaker off, unless the program asked for it on
+     * (STDL_UseTTSpeaker); put back as found by release_hardware */
+    stdl.old_ttspk = stdl_ttspk_apply();
     stdl_time_init();
 
     {

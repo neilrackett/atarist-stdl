@@ -50,7 +50,10 @@ add-on's headers stop the build if they meet it.
   calls `STDL_Init`, which does nothing if the program called it
   first. `SDL_Quit` is `STDL_Quit`, which ends both. `STDL_Init`
   writes STDL's one-line banner to the console;
-  `STDL_UseBanner(0)` before `SDL_Init` leaves it out.
+  `STDL_UseBanner(0)` before `SDL_Init` leaves it out. It also turns
+  a TT's internal speaker off until the program ends;
+  `STDL_UseTTSpeaker(1)` before `SDL_Init` keeps it on, and the call
+  switches it at any time ([porting.md](porting.md)).
 
 `examples/sdl2demo.c` (`SDL2DEMO.TOS`) is a plain SDL2 program on the
 add-on, and the pattern to copy.

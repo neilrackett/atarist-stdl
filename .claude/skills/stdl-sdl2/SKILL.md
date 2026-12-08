@@ -340,6 +340,10 @@ builds by them; take a frame budget from a real machine.
 - STDL itself stays usable beside the add-on (its input, voices and
   clock): `SDL_Init` calls `STDL_Init`, which does nothing if the
   program called it first, and `SDL_Quit` is `STDL_Quit`.
+- `STDL_Init` turns a TT's internal speaker off until the program
+  ends. `STDL_UseTTSpeaker(1)` before `SDL_Init` keeps it on; the call
+  also switches it at any time and returns what it was, for an options
+  menu shown only on a TT.
 
 ## Testing in Hatari
 

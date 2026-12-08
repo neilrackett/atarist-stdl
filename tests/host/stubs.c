@@ -75,6 +75,10 @@ uint8_t stdl_timerb_owner;
 volatile uint8_t stdl_host_ym_sel;
 volatile uint8_t stdl_host_ym[16];
 volatile uint8_t stdl_host_conterm;
+/* port A, apart from the register file (stdl_internal.h), and the TT
+ * speaker's setting, video.c's on target */
+volatile uint8_t stdl_host_ym_porta;
+uint8_t stdl_ttspk_on;
 
 /* Registers 14 and 15 are the chip's two I/O ports; on an ST they
  * carry floppy drive select, and writing them is the one thing the

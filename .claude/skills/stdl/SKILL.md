@@ -1510,6 +1510,16 @@ first.
   honest way to measure there - and so a port can decline the
   switch, since a game that needs 16MHz to be playable has a
   rendering problem, not a hardware one.
+- A TT's internal speaker: `STDL_Init` turns it off and every exit
+  puts it back as the machine had it, abort() included.
+  `STDL_UseTTSpeaker(1)` keeps it on (before `STDL_Init`, or after to
+  switch it at any time), 0 off, -1 asks; each returns the state it was
+  in, read from the chip on a TT after `STDL_Init`, so a toggle is
+  `STDL_UseTTSpeaker(!STDL_UseTTSpeaker(-1))` (`examples/musicvu.c`,
+  key T). Show the option only where `STDL_GetMachineInfo()->is_tt`;
+  elsewhere the call records and does nothing. Not
+  `STDL_SpeakerOn`, which is a PC-speaker tone on YM voice A. Hatari
+  has no speaker: only a real TT tells you whether the sound stopped.
 - Borders plus the BLiTTER on a Mega STE: no workaround needed
   from v1.15.1. Earlier versions lost the bottom border at 16MHz
   with the cache on whenever a frame drew (a demo's overscan part:
@@ -1990,6 +2000,14 @@ What a program written against an older STDL changes to build against
 a newer one, newest release first. A release that changes a call
 already released says so here, with what a caller changes; the build
 finds every old use.
+
+### v1.39.0: a TT's internal speaker off
+
+On a TT, `STDL_Init` now turns the internal speaker off, and every exit
+puts it back as it was. A program that wants it on calls
+`STDL_UseTTSpeaker(1)` before `STDL_Init` (or `SDL_Init`, which calls
+it); nothing else changes, and no other machine is touched. The call
+also switches it at any time and says what it is (-1).
 
 ### v1.38.0: ProTracker modules
 

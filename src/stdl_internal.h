@@ -65,6 +65,12 @@
  * through it would pass the host tests and select a stray register
  * on the chip. */
 #define STDL_YM_READBACK (*(const volatile uint8_t *)0xFFFF8800UL)
+/* Port A (register 14), whose bit 6 is a TT's internal speaker: read
+ * and written through stdl_ym_porta alone, each with its own select,
+ * and nowhere else in the library (AGENTS.md) */
+#define STDL_YM_PORTA_READ()   (STDL_YM_SELECT = 14, STDL_YM_READBACK)
+#define STDL_YM_PORTA_WRITE(v) \
+    do { STDL_YM_SELECT = 14; STDL_YM_DATA = (uint8_t)(v); } while (0)
 #define STDL_CONTERM    (*(volatile uint8_t *)0x484UL)
 #else
 /* host-test builds: the "registers" are plain memory provided by
@@ -113,6 +119,13 @@ unsigned stdl_host_ym_at(unsigned sel);
 #define STDL_YM_DATA    stdl_host_ym[stdl_host_ym_at(stdl_host_ym_sel)]
 #define STDL_YM_READBACK \
     ((const volatile uint8_t *)stdl_host_ym)[stdl_host_ym_sel & 15]
+/* Port A is a byte of its own here, so that the guard above stays on
+ * every other write; its select is the chip's, so a DATA write after
+ * it without a select of its own fails the guard */
+extern volatile uint8_t stdl_host_ym_porta;
+#define STDL_YM_PORTA_READ()   (stdl_host_ym_sel = 14, stdl_host_ym_porta)
+#define STDL_YM_PORTA_WRITE(v) \
+    do { stdl_host_ym_sel = 14; stdl_host_ym_porta = (uint8_t)(v); } while (0)
 #define STDL_CONTERM    stdl_host_conterm
 #endif
 
@@ -297,6 +310,10 @@ typedef struct {
     /* whether the machine has alt-RAM at all; without it nothing a
      * program allocates can be out of the BLiTTER's reach */
     uint8_t          altram;
+    /* a TT's port A bit 6 (its speaker, set = off) as STDL_Init found
+     * it, for the way out; -1 on anything else. Last, so that no other
+     * field moves. */
+    int16_t          old_ttspk;
 } stdl_state_t;
 
 extern stdl_state_t stdl;
@@ -588,6 +605,11 @@ extern int (*stdl_ovsc_flip)(void);
 extern int stdl_megaste_mode;
 void stdl_megaste_apply(int mode);
 
+/* A TT's internal speaker as asked (STDL_UseTTSpeaker): 0, off, is
+ * the default, which STDL_Init applies; video.c's, as the Mega STE's
+ * mode is, and ttspeaker.c holds the public call. */
+extern uint8_t stdl_ttspk_on;
+
 /* while set, blitter.c asks this before starting an operation of
  * nlines lines costing cpl bus cycles each: the answer is how many
  * of them may run now in hog mode - all of them, or the ones that
@@ -695,6 +717,64 @@ static __inline__ void stdl_int_restore(uint16_t sr)
 static __inline__ uint16_t stdl_int_off(void) { return 0; }
 static __inline__ void stdl_int_restore(uint16_t sr) { (void)sr; }
 #endif
+
+/*
+ * A TT's internal speaker is bit 6 of the YM's port A, and setting it
+ * turns the speaker off; TOS leaves it clear, the speaker on. That
+ * polarity was taken on a real TT: a cartridge program that had it the
+ * other way round started with the speaker on. Hatari has no speaker,
+ * so only the machine can say. The other bits of port A are the
+ * floppy selects, RTS and DTR and the printer strobe among them, so
+ * bit 6 alone is changed, read-modify-write with interrupts masked
+ * from the select to the write: TOS deselects its drives from the VBL
+ * the same way, and Timer C plays Dosound on the same chip.
+ *
+ * stdl_ym_porta returns port A as it was, after putting bit (0 or
+ * STDL_TTSPK_OFF) into bit 6, or nothing with STDL_PORTA_ASK. The
+ * latch is left on register 8, not port A: code that writes DATA
+ * without a select of its own, as a sample replay latching a volume
+ * may, then moves a volume and not the floppy selects. Inline here
+ * for video.c and ttspeaker.c, and for the host test, which has no
+ * video.c.
+ */
+#define STDL_TTSPK_OFF 0x40u
+#define STDL_PORTA_ASK 0xFFu
+
+static __inline__ uint8_t stdl_ym_porta(uint8_t bit)
+{
+    const uint16_t sr = stdl_int_off();
+    const uint8_t a = STDL_YM_PORTA_READ();
+
+    if (bit != STDL_PORTA_ASK) {
+        STDL_YM_PORTA_WRITE((a & ~STDL_TTSPK_OFF) | bit);
+    }
+    STDL_YM_SELECT = 8;
+    stdl_int_restore(sr);
+    return a;
+}
+
+/* STDL_Init's, once the machine is known: a TT's speaker as asked,
+ * and bit 6 as it was returned for the way out; -1 elsewhere. The bit
+ * is worked out, not chosen: given ?: gcc 4.6 copied the masked
+ * section into both arms, 60 bytes more in every program. */
+static __inline__ int16_t stdl_ttspk_apply(void)
+{
+    if (!stdl.mach.is_tt) {
+        return -1;
+    }
+    return (int16_t)(stdl_ym_porta((uint8_t)((stdl_ttspk_on ^ 1) << 6))
+                     & STDL_TTSPK_OFF);
+}
+
+/* release_hardware's, so the terminate path's too: bit 6 back as
+ * STDL_Init found it, the rest of port A as it stands now */
+static __inline__ void stdl_ttspk_restore(void)
+{
+    if (stdl.old_ttspk >= 0) {
+        (void)stdl_ym_porta((uint8_t)stdl.old_ttspk);
+        stdl.old_ttspk = -1;
+    }
+}
 
 /*
  * Shared YM2149 service (ym.c): one VBL tick drives the music tick,

@@ -148,6 +148,27 @@ int STDL_UseBlitter(int enable);
 int STDL_UseMegaSteSpeedup(int mode);
 
 /*
+ * A TT's internal speaker, which STDL_Init turns off: the exit puts
+ * it back as the machine had it, by STDL_Quit, exit or abort() alike.
+ * 1 = on, 0 = off (the default), -1 = query. Returns the previous
+ * state - on a TT after STDL_Init the speaker's own, read from the
+ * chip, so a program can learn what the user had by asking before it
+ * changes anything; otherwise the setting, which is 0 until asked.
+ * Call it before STDL_Init to keep the speaker on from the start, or
+ * after to switch it at any time (an options screen, shown where
+ * STDL_GetMachineInfo says is_tt). On anything that is not a TT it
+ * records the setting and does nothing else.
+ *
+ * It is bit 6 of the YM's port A, set for off, the polarity taken on
+ * a real TT; Hatari has no speaker, so only the machine says whether
+ * it worked. A Falcon's or a Mega STE's speaker is left alone: nobody
+ * has checked their bit on the machine. This is a different thing from
+ * STDL_SpeakerOn (stdl_sfx.h), which plays a PC-speaker style tone on
+ * the YM's voice A.
+ */
+int STDL_UseTTSpeaker(int on);
+
+/*
  * The display's sync rate: 50 or 60, or -1 to ask without
  * changing. Returns the rate now in effect.
  *

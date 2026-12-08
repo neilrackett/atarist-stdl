@@ -130,6 +130,16 @@ program moved off them changes its include path to this shim's.
   with the cache. Use it to compare speeds inside one binary rather
   than believing two builds: `examples/blitchk.c` does. Change
   speed with any border closed ([overscan.md](overscan.md)).
+* **A TT's internal speaker**: `STDL_Init` turns it off, and every way
+  out puts it back as the machine had it (abort() and a failed assert
+  included). `STDL_UseTTSpeaker(1)` keeps it on (before `STDL_Init`, or
+  after to switch it at any time), 0 turns it off and -1 asks. Each
+  returns the state it was in, read from the chip on a TT after
+  `STDL_Init`, so a toggle is `STDL_UseTTSpeaker(!STDL_UseTTSpeaker(-1))`
+  (`examples/musicvu.c`, key T). Offer it on an options screen when
+  `STDL_GetMachineInfo()->is_tt`; elsewhere the call only records. It
+  is bit 6 of the YM's port A, set for off; Hatari has no speaker, so
+  only a real TT can say whether the sound stops.
 * **The banner**: a program's first `STDL_Init` writes one line to the
   console, as TOS has the screen before any mode is set:
   `STDL v1.30.0 | neilrackett.com/atarist`. `STDL_UseBanner(0)` before

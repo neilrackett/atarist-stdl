@@ -177,9 +177,71 @@ static void note(int y, Uint8 v)
     }
 }
 #define NOTE(y, v) note(y, v)
+
+/* The program's own box (STDL_SDL2_SetOwnBox) as the test gave it: its
+ * pixels tbx0 to tbx1 - 1 of the screen's rows tby0 to tby1 - 1, cut to
+ * the page's rows. And tmine, a bit a pixel (pixel x of a row bit
+ * 0x80 >> (x & 7), as a plane's byte has it): where the page may hold
+ * the program's planes and not the model's, the box and what a box
+ * given back left until something draws there. On an ST's screen. */
+static int tbox, tbx0, tbx1, tby0, tby1;
+static Uint8 *tmine;
+#define MINEB(y, x) tmine[((long)(y) * SW + (x)) >> 3]
+#define IN_TBOX(y, x) (tbox && (x) >= tbx0 && (x) < tbx1 && \
+                       (y) >= tby0 && (y) < tby1)
+
+/* And the planes the test wrote there (own_write): tpl[p] what it last
+ * wrote on page p (tpage[p]), and tkn[p] which of p's groups, a byte a
+ * group a row of the page, hold them still. A group holds them while it
+ * is in the box, and after the box is given back or moves on until
+ * anything is drawn on it, as the pages keep what the program left. */
+static Uint8 *tpage[3], *tpl[3], *tkn[3];
+#define TKN(p, y, x) tkn[p][(long)((y) - PROW0) * (SW / 16) + ((x) >> 4)]
+/* The pages owed a clear (STDL_SDL2_ClearScreenNow's others), which a
+ * page gets when next drawn on, round the box in force then: the test
+ * knows that has happened when the page is next shown, and until then
+ * expects nothing it wrote to stay outside a box given meanwhile. */
+static int towes[3];
+
+/* pixel x of row y drawn, outside the box */
+static void mine_drawn(int y, int x)
+{
+    int p;
+    MINEB(y, x) &= (Uint8)~(0x80 >> (x & 7));
+    for (p = 0; p < 3 && tpage[p] && y >= PROW0 && y < PROW0 + page_rows;
+         p++) {
+        TKN(p, y, x) = 0;
+    }
+}
+
+/* drawn over by a clear or a page converted again for new maps: the
+ * page is the model's but for the box */
+static void mine_box_only(void)
+{
+    int y, p, x;
+    if (!tmine) {
+        return;
+    }
+    memset(tmine, 0, (size_t)SW * SH / 8);
+    for (y = tby0; tbox && y < tby1; y++) {
+        memset(&MINEB(y, tbx0), 0xFF, (size_t)(tbx1 - tbx0) / 8);
+    }
+    for (p = 0; p < 3 && tpage[p]; p++) {
+        for (y = PROW0; y < PROW0 + page_rows; y++) {
+            for (x = 0; x < SW; x += 16) {
+                if (!IN_TBOX(y, x)) {
+                    TKN(p, y, x) = 0;
+                }
+            }
+        }
+    }
+}
 #else
 #define NOTE(y, v) ((void)0)
 #endif
+
+/* flips the add-on's own check is to find unlike its model */
+static Uint32 lies;
 
 static void model_place(int w, int h)
 {
@@ -221,6 +283,12 @@ static int model_copy(const Tex *t, const SDL_Rect *src, const SDL_Rect *dst)
             }
             MODEL(ly + yoff, lx + xoff) = t->px[ty * t->pitch + tx];
             NOTE(ly + yoff, MODEL(ly + yoff, lx + xoff));
+#ifdef STDL_SDL2_ST
+            /* drawn, and so the model's, but in the box */
+            if (tmine && !IN_TBOX(ly + yoff, lx + xoff)) {
+                mine_drawn(ly + yoff, lx + xoff);
+            }
+#endif
             any = 1;
         }
     }
@@ -231,6 +299,9 @@ static void model_fill(Uint8 c)
 {
     memset(model, c, (size_t)SW * SH);
     NOTE(PROW0, c);
+#ifdef STDL_SDL2_ST
+    mine_box_only();
+#endif
 }
 
 /* ------------------------------------------------------------------ */
@@ -278,6 +349,122 @@ static void expect_page_st(long stride)
         }
     }
 }
+
+/*
+ * The program's own box, its planes: the test writes random bytes into
+ * the box on the page about to be shown (STDL_GetVideoSurface's), as a
+ * port whose picture comes ready in planes does, on most frames but not
+ * all, at a frame's start and before its present, so that anything the
+ * renderer writes there in between shows (tpl, tkn above).
+ */
+static int tforce;              /* presents to come that write them */
+static int tquiet;              /* none written, for now */
+static Uint32 tps = 0x2545F491UL;
+
+/* the planes' bytes: shifts and XORs, as a 68000 has no 32-bit
+ * multiply and the test writes many */
+static Uint8 plane_byte(void)
+{
+    tps ^= tps << 13;
+    tps ^= tps >> 17;
+    tps ^= tps << 5;
+    return (Uint8)(tps >> 8);
+}
+
+/* a page's index, from its first row's address */
+static int own_page(const Uint8 *pg)
+{
+    int p;
+    for (p = 0; p < 3; p++) {
+        if (tpage[p] == pg) {
+            return p;
+        }
+        if (!tpage[p]) {
+            tpage[p] = (Uint8 *)pg;
+            tpl[p] = (Uint8 *)calloc((size_t)(SW / 2) * page_rows, 1);
+            tkn[p] = (Uint8 *)calloc((size_t)(SW / 16) * page_rows, 1);
+            if (!tpl[p] || !tkn[p]) {
+                printf("FAIL no memory for the box's planes\n");
+                exit(1);
+            }
+            return p;
+        }
+    }
+    CHECK(!"a fourth page");
+    return 0;
+}
+
+/* the planes into the box on the page being drawn on */
+static void own_write(void)
+{
+    Uint8 *pg = (Uint8 *)STDL_GetVideoSurface()->pixels;
+    const long stride = SW / 2;
+    const int p = own_page(pg), gw = SW / 16;
+    int y, g, b;
+    for (y = tby0; y < tby1; y++) {
+        const long py = y - PROW0;
+        for (g = tbx0 >> 4; g < tbx1 >> 4; g++) {
+            const long o = py * stride + g * 8;
+            for (b = 0; b < 8; b++) {
+                pg[o + b] = tpl[p][o + b] = plane_byte();
+            }
+            tkn[p][py * gw + g] = 1;
+        }
+    }
+}
+
+/*
+ * The page shown (base) against want, the model converted: 1 if they
+ * differ anywhere outside the box, which the add-on's own check counts
+ * as a flip unlike its model. Then what the test can say of the page:
+ * the planes it wrote on that page where it knows they are still there,
+ * in the box and where a box was and nothing has been drawn since; and
+ * elsewhere the model's pixels but where tmine says the page holds the
+ * program's.
+ */
+static int own_expect(const Uint8 *base)
+{
+    const long stride = SW / 2;
+    const int gw = SW / 16, p = own_page(base);
+    int lie = 0, py, g, b;
+    towes[p] = 0;                       /* drawn on, to be shown */
+    for (py = 0; py < page_rows; py++) {
+        const int y = py + PROW0;
+        for (g = 0; g < gw; g++) {
+            const long o = py * stride + g * 8;
+            const int known = tkn[p][py * gw + g];
+            const int in = IN_TBOX(y, g * 16);
+            for (b = 0; b < 8; b++) {
+                /* a plane's byte: pixels 0-7 of the group, then 8-15 */
+                const Uint8 mine = MINEB(y, g * 16 + 8 * (b & 1));
+                lie |= !in && base[o + b] != want[o + b];
+                if (known) {
+                    want[o + b] = tpl[p][o + b];
+                } else {
+                    want[o + b] = (Uint8)((want[o + b] & ~mine) |
+                                          (base[o + b] & mine));
+                }
+            }
+        }
+    }
+    return lie;
+}
+
+/* the page shown's box as the model converted: what copies made before
+ * the box was given put there, with no planes written since */
+static int own_shows_model(void)
+{
+    const Uint8 *base;
+    long bytes, stride = SW / 2;
+    int y, same = 1;
+    STDL_SDL2_GetShownPage(R, &base, &bytes);
+    expect_page_st(stride);
+    for (y = tby0; base && tbox && y < tby1; y++) {
+        const long o = (y - PROW0) * stride + tbx0 / 2;
+        same &= memcmp(base + o, want + o, (size_t)(tbx1 - tbx0) / 2) == 0;
+    }
+    return base && same;
+}
 #else
 #define is_st 0
 #define PAGE_ROWS 240
@@ -310,15 +497,18 @@ static int dbl_;
 static const Uint8 *last_base;
 
 /* the layout from the page's size: a TT's 640 bytes a row, a Falcon's
- * 320 */
-static void check_shown(void)
+ * 320. Returns 1 for a page the add-on's own check is to count unlike
+ * its model: on an ST's screen, where a box given back left the
+ * program's planes. */
+static int check_shown(void)
 {
     const Uint8 *base;
     long bytes;
+    int lie = 0;
     STDL_SDL2_GetShownPage(R, &base, &bytes);
     CHECK(base != NULL);
     if (!base) {
-        return;
+        return 0;
     }
     if (bytes != want_bytes) {
         free(want);
@@ -333,6 +523,7 @@ static void check_shown(void)
 #ifdef STDL_SDL2_ST
     if (is_st) {
         expect_page_st(stride_);
+        lie = own_expect(base);
     } else
 #endif
     expect_page(stride_, dbl_);
@@ -347,6 +538,7 @@ static void check_shown(void)
         }
         failures++;
     }
+    return lie;
 }
 
 #ifdef STDL_SDL2_ST
@@ -506,9 +698,15 @@ static void present(void)
     const int flips = fake_flips;
 #endif
 #ifdef STDL_SDL2_ST
+    int moved = 0;
     /* the ST build flips for a new map alone */
     if (is_st && (tpal || tfresh)) {
-        drawn |= st_eval();
+        moved = st_eval();
+        drawn |= moved;
+    }
+    /* the program's own planes in the box, on some frames */
+    if (tbox && !tquiet && (tforce > 0 || rndn(3) == 0)) {
+        own_write();
     }
 #endif
     SDL_RenderPresent(R);
@@ -518,7 +716,16 @@ static void present(void)
 #ifndef __m68k__
         CHECK(fake_flips == flips + 1);
 #endif
-        check_shown();
+#ifdef STDL_SDL2_ST
+        /* new maps: the page converted again, all but the box */
+        if (moved) {
+            mine_box_only();
+        }
+        if (tforce > 0) {
+            tforce--;
+        }
+#endif
+        lies += (Uint32)check_shown();
     } else {
         CHECK(base == last_base);
 #ifndef __m68k__
@@ -528,6 +735,12 @@ static void present(void)
     check_registers();
     last_base = base;
     drawn = 0;
+#ifdef STDL_SDL2_ST
+    /* and at the next frame's start */
+    if (tbox && !tquiet && (tforce > 0 || rndn(2) == 0)) {
+        own_write();
+    }
+#endif
 }
 
 static void copy(const Tex *t, const SDL_Rect *src, const SDL_Rect *dst)
@@ -594,6 +807,14 @@ static void clear_now(void)
      * set */
     if (is_st) {
         if (base) {
+#ifdef STDL_SDL2_ST
+            /* every page the test has met but this one is owed a
+             * clear: all of them, once the run has shown each */
+            int p;
+            for (p = 0; p < 3 && tpage[p]; p++) {
+                towes[p] = tpage[p] != base;
+            }
+#endif
             check_shown();
         }
         return;
@@ -616,6 +837,11 @@ static void stage_now(void)
 #ifndef __m68k__
     const int flips = fake_flips;
 #endif
+#ifdef STDL_SDL2_ST
+    if (tbox && !tquiet && rndn(2) == 0) {
+        own_write();
+    }
+#endif
     CHECK(STDL_SDL2_StagePalette(R) == 0);
 #ifndef __m68k__
     CHECK(fake_flips == flips + moved);
@@ -624,7 +850,10 @@ static void stage_now(void)
         const Uint8 *base;
         long bytes;
         STDL_SDL2_GetShownPage(R, &base, &bytes);
-        check_shown();
+#ifdef STDL_SDL2_ST
+        mine_box_only();
+#endif
+        lies += (Uint32)check_shown();
         last_base = base;
         drawn = 0;
     }
@@ -938,6 +1167,282 @@ static void port_sequences(void)
     model_place(SW, SH);
 }
 
+#ifdef STDL_SDL2_ST
+/* The program's own box given (b NULL: none), and what the renderer
+ * must make of it: refused off the screen's groups or of a negative
+ * size, else cut to the screen and to the rows the page has, and none
+ * if that leaves nothing; refused, NULL too, on a TT's or a Falcon's
+ * 256-colour screen. The old box's pixels stay the program's, and the
+ * planes the test wrote there stay on the pages, until something draws
+ * there. */
+static void own_set(const SDL_Rect *b)
+{
+    int x0 = 0, x1 = 0, y0 = 0, y1 = 0, ok = 1, got, y, p, x;
+    if (b) {
+        x0 = b->x + xoff;
+        y0 = b->y + yoff;
+        x1 = x0 + b->w;
+        y1 = y0 + b->h;
+        ok = b->w >= 0 && b->h >= 0 && x0 % 16 == 0 && b->w % 16 == 0;
+        x0 = x0 < 0 ? 0 : x0;
+        x1 = x1 > SW ? SW : x1;
+        y0 = y0 < PROW0 ? PROW0 : y0;
+        y1 = y1 > PROW0 + page_rows ? PROW0 + page_rows : y1;
+    }
+    got = STDL_SDL2_SetOwnBox(R, b);
+    if (!is_st || !ok) {
+        CHECK(got == -1);
+        return;
+    }
+    CHECK(got == 0);
+    tbox = b && x1 > x0 && y1 > y0;
+    tbx0 = x0;
+    tbx1 = x1;
+    tby0 = y0;
+    tby1 = y1;
+    for (y = tby0; tbox && y < tby1; y++) {
+        memset(&MINEB(y, tbx0), 0xFF, (size_t)(tbx1 - tbx0) / 8);
+    }
+    for (p = 0; p < 3; p++) {
+        for (y = PROW0; towes[p] && y < PROW0 + page_rows; y++) {
+            for (x = 0; x < SW; x += 16) {
+                if (!IN_TBOX(y, x)) {
+                    TKN(p, y, x) = 0;
+                }
+            }
+        }
+    }
+    /* its planes at once, and on every page in the frames to come */
+    if (tbox && !tquiet) {
+        own_write();
+        tforce = 3;
+    }
+}
+
+/* a box anywhere, partly off the screen, of nothing, refused, or none */
+static void own_random(void)
+{
+    SDL_Rect b;
+    const int k = rndn(8);
+    if (k == 0) {
+        own_set(NULL);
+        return;
+    }
+    b.x = 16 * (rndn(lw / 16 + 2) - 1);
+    b.y = rndn(lh + 20) - 10;
+    b.w = 16 * rndn(10);
+    b.h = rndn(120);
+    switch (k) {
+    case 1:                     /* off the groups */
+        b.x += 1 + rndn(15);
+        break;
+    case 2:
+        b.w += 1 + rndn(15);
+        break;
+    case 3:                     /* a negative size */
+        b.h = -1 - rndn(8);
+        break;
+    default:
+        break;
+    }
+    own_set(&b);
+}
+
+/*
+ * The box's rules, in order. Boxes off the groups or of a negative size
+ * are refused. The whole screen drawn, which every page then owes, and
+ * a box given at once: no page is caught up there. Over it, a frame
+ * each with its planes on every page, copies compared and not, parts
+ * of groups, pixel pairs, clears of both kinds, a new map of the
+ * program's (every page converted again) and the add-on's own again:
+ * none of it shows there. Given back, a copy there of the model's own
+ * pixels, which the renderer's chunky copy already has, must show on
+ * every page; and so must one where a box moved on from, and one where
+ * a box was given back before another was given and given back. Pixel
+ * pairs copied into the box leave nothing in the batch to make a later
+ * copy pairs. Then a box in the coordinates of a smaller logical size,
+ * and boxes cut to the screen at its corners.
+ */
+static void own_box_rules(void)
+{
+    static const SDL_Rect bad[] = {
+        { 40, 60, 96, 64 }, { 48, 60, 88, 64 }, { 48, 60, -16, 64 },
+        { 48, 60, 96, -1 }
+    };
+    const SDL_Rect a = { 48, 60, 96, 64 }, moved = { 80, 76, 96, 64 };
+    const SDL_Rect far = { 192, 150, 64, 32 };
+    Tex *t = &tex[3], *eq;
+    SDL_Rect all, s, part, corner;
+    int i, k, y;
+    CHECK(SDL_RenderSetLogicalSize(R, 0, 0) == 0);
+    model_place(SW, SH);
+    all.x = all.y = 0;
+    all.w = SW;
+    all.h = SH;
+    corner.x = 0;
+    corner.y = PROW0 + 1;
+    corner.w = 16;
+    corner.h = 2;
+    for (i = 0; i < (int)(sizeof(bad) / sizeof(bad[0])); i++) {
+        own_set(&bad[i]);
+    }
+    copy(t, &all, &all);
+    present();
+    /* copies made before the box is given are converted as they were
+     * made: new pixels there, the box given and no planes written */
+    for (y = a.y; y < a.y + a.h; y++) {
+        fill_random(t->px + y * t->pitch + a.x, a.w);
+    }
+    copy(t, &a, &a);
+    tquiet = 1;
+    own_set(&a);
+    present();
+    CHECK(own_shows_model());
+    tquiet = 0;
+    own_set(&a);                        /* the same box: its planes now */
+    for (k = 0; k < 9; k++) {
+        /* new pixels in and round the box */
+        for (y = a.y - 4; y < a.y + a.h + 4; y += 3) {
+            fill_random(t->px + y * t->pitch + a.x - 16, a.w + 32);
+        }
+        part = a;
+        part.x += 3;
+        part.w = 40;
+        part.y += 5;
+        part.h = 9;
+        switch (k) {
+        case 0:
+            copy(t, &all, &all);
+            break;
+        case 1:
+            copy(t, &part, &part);
+            copy(&tex[2], &a, &a);      /* odd address and pitch */
+            break;
+        case 2:
+            copy_pairs(t, &a, &a);
+            copy(t, &part, &part);
+            break;
+        case 3:
+            clear_index(0x21);
+            copy(t, &part, &part);
+            break;
+        case 4:
+            clear_now();
+            copy(t, &a, &a);
+            break;
+        case 5:
+            st_give(1, 0);              /* every page converted again */
+            copy(t, &a, &a);
+            break;
+        case 6:
+            st_give(1, 1);              /* the registers alone */
+            copy(t, &all, &all);
+            break;
+        case 7:
+            st_give(0, 0);              /* the add-on's own maps again */
+            break;
+        default:
+            random_colours(256);
+            copy(t, &corner, &corner);
+            break;
+        }
+        present();
+        step++;
+    }
+
+    /* given back: the model's own pixels there must show, on each page
+     * as it comes, the others caught up from the first */
+    eq = borrowed(a.w, a.h, a.w, 0);
+    s.x = s.y = 0;
+    s.w = a.w;
+    s.h = a.h;
+    for (k = 0; k < 3; k++) {
+        if (k) {
+            own_set(&a);
+            copy(t, &all, &all);
+            for (i = 0; i < 3; i++) {
+                present();
+                copy(t, &corner, &corner);
+            }
+        }
+        if (k == 1) {
+            /* a box moved on: its old groups that the new one does not
+             * take are the program's no longer */
+            own_set(&moved);
+        } else {
+            own_set(NULL);
+        }
+        if (k == 2) {
+            /* and given back again after another box, elsewhere, was
+             * given and given back */
+            own_set(&far);
+            present();
+            own_set(NULL);
+        }
+        for (y = 0; y < a.h; y++) {
+            memcpy(eq->px + y * a.w, &MODEL(a.y + yoff + y, a.x + xoff),
+                   (size_t)a.w);
+        }
+        copy(eq, &s, &a);
+        present();
+        for (i = 0; i < 3; i++) {
+            copy(t, &corner, &corner);
+            present();
+        }
+        step++;
+    }
+    own_set(NULL);
+    copy(t, &all, &all);
+    present();
+    ntex--;
+    SDL_DestroyTexture(eq->t);
+    free(eq->px);
+
+    /* pixel pairs copied into the box alone, rows of nothing else, then
+     * the box given back: there, a copy of pixels not in pairs and then
+     * pairs elsewhere, in one batch, show the pixels as they are */
+    own_set(&a);
+    copy_pairs(t, &a, &a);
+    present();
+    own_set(NULL);
+    for (y = a.y; y < a.y + a.h; y++) {
+        fill_random(t->px + y * t->pitch + a.x, a.w);
+    }
+    copy(t, &a, &a);
+    part = a;
+    part.y += a.h + 8;
+    part.h = 8;
+    copy_pairs(t, &part, &part);
+    present();
+    step++;
+
+    /* a smaller logical size's coordinates, and boxes cut to the screen
+     * at its top left and its bottom right */
+    CHECK(SDL_RenderSetLogicalSize(R, 256, 200) == 0);
+    model_place(256, 200);
+    {
+        const SDL_Rect off = { 8, 16, 64, 32 }, in = { 16, 16, 64, 32 };
+        const SDL_Rect tl = { -xoff - 16, -yoff - 10, 64, yoff + PROW0 + 40 };
+        const SDL_Rect br = { SW - xoff - 32, SH - yoff - PROW0 - 24, 64,
+                              PROW0 + 60 };
+        const SDL_Rect *boxes[] = { &off, &in, &tl, &br };
+        const SDL_Rect l = { 0, 0, 256, 200 };
+        for (i = 0; i < 4; i++) {
+            own_set(boxes[i]);
+            for (k = 0; k < 3; k++) {
+                copy(&tex[0], &l, NULL);
+                present();
+            }
+        }
+    }
+    own_set(NULL);
+    CHECK(SDL_RenderSetLogicalSize(R, 0, 0) == 0);
+    model_place(SW, SH);
+    copy(t, &all, &all);
+    present();
+}
+#endif
+
 /* the compare turned on and off as the run goes (STDL_SDL2_SetCompare) */
 static int toggling;
 
@@ -1052,6 +1557,13 @@ static void random_run(long steps)
                 CHECK(STDL_SDL2_SetSTColours(R, NULL, NULL) == -1);
             }
 #endif
+        } else if (what < 94) {
+#ifdef STDL_SDL2_ST
+            /* the program's own box, given, moved or given back */
+            own_random();
+#else
+            present();
+#endif
         } else {
             present();
         }
@@ -1067,9 +1579,6 @@ static void make_textures(void)
     borrowed(250, 200, 263, 3);   /* odd pitch, odd address */
     borrowed(SW, SH, SW, 0);
 }
-
-/* flips the add-on's own check is to find unlike its model */
-static Uint32 lies;
 
 /*
  * Pairs' rule: a group is converted as pairs only if every copy of it
@@ -1410,6 +1919,15 @@ static int run(unsigned long s, unsigned x, int xconst)
     tpal = 1;
     tgiven = tgnew = 0;
     page_rows = is_st ? STDL_GetVideoSurface()->h : 240;
+    /* the program's own box: none yet, and every pixel the model's */
+    tbox = tforce = 0;
+    memset(tpage, 0, sizeof(tpage));
+    memset(towes, 0, sizeof(towes));
+    tmine = is_st ? (Uint8 *)calloc((size_t)SW * SH / 8, 1) : NULL;
+    if (is_st && !tmine) {
+        printf("FAIL no memory for the box\n");
+        return 1;
+    }
 #endif
     {
         const Uint8 *base;
@@ -1437,6 +1955,11 @@ static int run(unsigned long s, unsigned x, int xconst)
     }
     few_colours();
     port_sequences();
+#ifdef STDL_SDL2_ST
+    if (is_st) {
+        own_box_rules();
+    }
+#endif
     if (toggling) {
         toggle_first();
     }
@@ -1445,6 +1968,11 @@ static int run(unsigned long s, unsigned x, int xconst)
         toggle_rules();
         toggle_one_copy();
     }
+#ifdef STDL_SDL2_ST
+    /* none for the pairs' rules, whose copy of all of the screen then
+     * draws over what a box left */
+    own_set(NULL);
+#endif
     pairs_rules();                /* last: its screen is a lie to the check */
     {
         STDL_SDL2_Check chk;

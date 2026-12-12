@@ -84,6 +84,27 @@ extern "C" {
 extern int STDL_SDL2_SetSTColours(SDL_Renderer *renderer, const Uint8 *map,
                                   const SDL_Color *colours);
 
+/*
+ * In the experimental 68000 build, on an ST's screen: a box the program
+ * writes on the pages itself, as an ST's four planes, into the page
+ * about to be shown (STDL_GetVideoSurface()->pixels), for a picture that
+ * comes ready in planes. The box is in the program's coordinates, as a
+ * copy's dstrect is; its x on the screen and its width are multiples of
+ * 16, else -1 with the error set, and it is cut to the screen's rows the
+ * page has. From here on the renderer writes nothing in its groups on
+ * any page: copies made into it go into the renderer's chunky copy of
+ * the screen alone, the clears and a page converted again for new maps
+ * go round it, and no page is caught up there from another. The screen
+ * check (STDL_SDL2_HINT_CHECK) leaves it out. Copies made before the
+ * call are converted first, as they were made. A new box, or NULL for
+ * none, gives the old one back: its groups the new one does not take
+ * are converted at their next copy, whatever the pixels, and until
+ * something is drawn there (or new maps convert a page again) the pages
+ * keep what the program left. Give the box before writing in it. -1 on a TT's or a Falcon's 256-colour
+ * screen; in the build for them there is no such call.
+ */
+extern int STDL_SDL2_SetOwnBox(SDL_Renderer *renderer, const SDL_Rect *box);
+
 /* a file name: where SDL_Log writes, a line a message, from the first
  * message on. Unset, the log goes nowhere; never to the console (see
  * SDL_log.h). */

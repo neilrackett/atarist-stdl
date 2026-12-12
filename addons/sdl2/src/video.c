@@ -249,6 +249,12 @@ struct SDL_Renderer {
     Uint8 gmap[256];            /* and its map's first slots */
     int gnew;                   /* a map not yet made into the maps */
     int regdirty;               /* the 16 colours are to be staged */
+    /* the program's own box (STDL_SDL2_SetOwnBox): groups ownx0 to
+     * ownx1 - 1 (ownbits) of the screen's rows own0 to own1 - 1, all on
+     * the page, which the renderer writes on no page and no page owes */
+    int boxed;
+    Mask ownbits;
+    int ownx0, ownx1, own0, own1;
 #endif
     int ny0, ny1;               /* the rows of now that are set */
     int oy0[3], oy1[3];         /* and of each page's owed */
@@ -465,18 +471,32 @@ static int page_index(SDL_Renderer *r, Uint8 *pix)
 /* an ST page's rows all colour c, as the maps have it now: a group of
  * it through the conversion's own tables, for a row of the page's
  * first row's parity and one of the other, so that the checkerboard is
- * the conversion's and not written out again here */
+ * the conversion's and not written out again here. The program's own
+ * box (STDL_SDL2_SetOwnBox) is left as it is: its rows are filled to
+ * its left and from its right, at an unsigned compare a row. */
 static void st_fill(SDL_Renderer *r, Uint8 *pix, unsigned c)
 {
     Uint8 px[16];
     Uint32 pat[4];
     int y, g;
+    /* the box's rows of the page, b0 to b0 + bn - 1; none without one */
+    const int b0 = r->boxed ? r->own0 - ROW0 : 0;
+    const unsigned bn = r->boxed ? (unsigned)(r->own1 - r->own0) : 0;
     memset(px, (int)c, sizeof(px));
     stdl_sdl2_st_c2p(px, 0, (Uint8 *)pat, 8, 1, 2, ST_TABS(r, ROW0));
     for (y = 0; y < ROWS; y++) {
         const Uint32 lo = pat[(y & 1) << 1], hi = pat[((y & 1) << 1) + 1];
         Uint32 *d = (Uint32 *)(void *)(pix + MUL(y, r->stride));
-        for (g = GROUPS; g > 0; g--) {
+        int n = GROUPS;
+        if ((unsigned)(y - b0) < bn) {
+            for (g = r->ownx0; g > 0; g--) {
+                *d++ = lo;
+                *d++ = hi;
+            }
+            d += 2 * (r->ownx1 - r->ownx0);
+            n = GROUPS - r->ownx1;
+        }
+        for (g = n; g > 0; g--) {
             *d++ = lo;
             *d++ = hi;
         }
@@ -1362,6 +1382,68 @@ static void convert_rows(SDL_Renderer *r, Uint8 *back, int y, int n, Mask m,
     }
 }
 
+#ifdef STDL_SDL2_ST
+/*
+ * The program's own box (STDL_SDL2_SetOwnBox): groups of the screen
+ * that the program writes on the pages itself, as a port whose picture
+ * comes ready in an ST's planes does, into the page about to be shown.
+ * The renderer writes nothing there on any page, and no page owes them:
+ * nothing puts them in now, from which the pages' owed come
+ * (frame_rows), so catch_up and catch_group, which copy what a page
+ * owes, never reach them. A copy into the box goes into the chunky copy
+ * alone, as the batch loses its groups there before it is converted;
+ * the clears (st_fill) and a stale page's conversion go round it, and
+ * the check takes the page's own bytes there. Each is a test of
+ * r->boxed, once a call, or an unsigned compare a row in st_fill.
+ */
+
+/* rows of masks (now, a page's owed) without the box's groups; out of
+ * line, as it is called once a clear, stale page or box at most */
+static __attribute__((noinline)) void own_out(const SDL_Renderer *r,
+                                              Mask *rows)
+{
+    const Mask keep = ~r->ownbits;
+    int y;
+    for (y = r->own0; y < r->own1; y++) {
+        rows[y] &= keep;
+    }
+}
+
+/* the batch without the box's groups, whole, pairs and partial, a
+ * partial group's pixel mask with its bit: flush clears a row's pixel
+ * masks only where the row has partial groups */
+static __attribute__((noinline)) void own_unbatch(SDL_Renderer *r)
+{
+    const Mask keep = ~r->ownbits;
+    const int y1 = r->by1 < r->own1 ? r->by1 : r->own1 - 1;
+    int y = r->by0 > r->own0 ? r->by0 : r->own0;
+    for (; y <= y1; y++) {
+        r->bwhole[y] &= keep;
+        r->bpair[y] &= keep;
+        if (r->bpart[y] & r->ownbits) {
+            Uint16 *pm = BPIX(r, y);
+            int g;
+            for (g = r->ownx0; g < r->ownx1; g++) {
+                pm[g] = 0;
+            }
+            r->bpart[y] &= keep;
+        }
+    }
+}
+
+/* the chunky copy's rows y0 to y1 - 1, groups g0 to g1 - 1, onto an
+ * ST's page through the maps, where there are any */
+static void st_model_rows(SDL_Renderer *r, Uint8 *back, int y0, int y1,
+                          int g0, int g1)
+{
+    if (y1 > y0 && g1 > g0) {
+        stdl_sdl2_st_c2p(r->model + MUL(y0, SCREEN_W) + (g0 << 4), SCREEN_W,
+                         back + MUL(y0, r->stride) + GOFF(g0), r->dp,
+                         g1 - g0, y1 - y0, ST_TABS(r, y0));
+    }
+}
+#endif
+
 static void flush(SDL_Renderer *r)
 {
     Uint8 *back;
@@ -1376,6 +1458,10 @@ static void flush(SDL_Renderer *r)
     if (r->stale) {
         drop_batch(r);
         return;
+    }
+    /* nothing of it in the program's own box */
+    if (r->boxed) {
+        own_unbatch(r);
     }
 #endif
     /* the partial groups first, the whole ones' bits not among them */
@@ -1475,6 +1561,10 @@ int SDL_RenderClear(SDL_Renderer *renderer)
         }
         for (y = ROW0; y < ROW0 + ROWS; y++) {
             r->now[y] = ALLGROUPS;
+        }
+        /* st_fill went round the program's own box */
+        if (r->boxed) {
+            own_out(r, r->now);
         }
     } else
 #endif
@@ -1972,6 +2062,15 @@ static void check(SDL_Renderer *r, const Uint8 *back)
     if (st_on) {
         stdl_sdl2_st_c2p(r->model + ROW0 * SCREEN_W, SCREEN_W, r->scratch,
                          r->dp, GROUPS, ROWS, ST_TABS(r, ROW0));
+        /* the program's own box: whatever the page holds there */
+        if (r->boxed) {
+            int y;
+            for (y = r->own0; y < r->own1; y++) {
+                const long o = MUL(y - ROW0, r->stride) + GOFF(r->ownx0);
+                memcpy(r->scratch + o, a + o,
+                       (size_t)GOFF(r->ownx1 - r->ownx0));
+            }
+        }
     } else
 #endif
     stdl_sdl2_c2p_c(r->model, SCREEN_W, r->scratch, r->dp,
@@ -2027,13 +2126,23 @@ void SDL_RenderPresent(SDL_Renderer *renderer)
 #ifdef STDL_SDL2_ST
     if (r->stale) {
         /* the whole page through the new maps; the other pages then owe
-         * all of it, and catch up from this one as from any frame */
+         * all of it, and catch up from this one as from any frame. The
+         * program's own box is none of it: the rows above it, beside
+         * it and below it. */
         int y;
-        stdl_sdl2_st_c2p(r->model + ROW0 * SCREEN_W, SCREEN_W,
-                         back + ROW0 * r->stride, r->dp, GROUPS, ROWS,
-                         ST_TABS(r, ROW0));
+        if (r->boxed) {
+            st_model_rows(r, back, ROW0, r->own0, 0, GROUPS);
+            st_model_rows(r, back, r->own0, r->own1, 0, r->ownx0);
+            st_model_rows(r, back, r->own0, r->own1, r->ownx1, GROUPS);
+            st_model_rows(r, back, r->own1, ROW0 + ROWS, 0, GROUPS);
+        } else {
+            st_model_rows(r, back, ROW0, ROW0 + ROWS, 0, GROUPS);
+        }
         for (y = ROW0; y < ROW0 + ROWS; y++) {
             r->now[y] = ALLGROUPS;
+        }
+        if (r->boxed) {
+            own_out(r, r->now);
         }
         NOW_ROWS(r, ROW0, ROW0 + ROWS - 1);
         r->stale = 0;
@@ -2179,6 +2288,91 @@ int STDL_SDL2_SetCompare(SDL_Renderer *renderer, int on)
     r->compare = 1;
     return 0;
 }
+
+#ifdef STDL_SDL2_ST
+/*
+ * The program's own box, or with box NULL none (above flush says what
+ * the renderer does with it). In the program's coordinates, x and width
+ * on the screen's groups, cut to the screen's rows the page has; a box
+ * cut to nothing is none. The batch is converted first, under the box
+ * in force when its copies were made. The groups of the old box the new
+ * one does not take are not the screen's in the chunky copy, which has
+ * what was copied there meanwhile: holes and mvalid say so, as
+ * STDL_SDL2_SetCompare leaves them, and their next copy converts them
+ * whatever it holds. Until something is drawn there the pages keep what
+ * the program left.
+ */
+int STDL_SDL2_SetOwnBox(SDL_Renderer *renderer, const SDL_Rect *box)
+{
+    SDL_Renderer *r = renderer;
+    Mask bits = 0;
+    int x0 = 0, x1 = 0, y0 = 0, y1 = 0, y, q;
+    if (!r) {
+        return SDL_InvalidParamError("renderer");
+    }
+    if (!st_on) {
+        return SDL_SetError("A box of the program's own is an ST's screen's");
+    }
+    if (box) {
+        x0 = box->x + r->xoff;
+        y0 = box->y + r->yoff;
+        if (box->w < 0 || box->h < 0) {
+            return SDL_SetError("A box of %dx%d", box->w, box->h);
+        }
+        if ((x0 | box->w) & 15) {
+            return SDL_SetError("A box of the program's own is on the"
+                                " screen's groups of 16 pixels: x %d on the"
+                                " screen, %d wide", x0, box->w);
+        }
+        x1 = x0 + box->w;
+        y1 = y0 + box->h;
+        if (x0 < 0) {
+            x0 = 0;
+        }
+        if (x1 > SCREEN_W) {
+            x1 = SCREEN_W;
+        }
+        if (y0 < ROW0) {
+            y0 = ROW0;
+        }
+        if (y1 > ROW0 + ROWS) {
+            y1 = ROW0 + ROWS;
+        }
+        if (x1 > x0 && y1 > y0) {
+            bits = STDL_SDL2_SPAN(x0 >> 4, x1 >> 4);
+        }
+    }
+    flush(r);
+    if (r->boxed) {
+        /* the groups given back, unless the new box takes them all */
+        if (!bits || y0 > r->own0 || y1 < r->own1 || (r->ownbits & ~bits)) {
+            if (!r->holes) {
+                memset(r->mvalid, 0xFF, MVALID_BYTES(r));
+                r->holes = 1;
+            }
+            for (y = r->own0; y < r->own1; y++) {
+                const Mask kept = (y >= y0 && y < y1) ? bits : 0;
+                r->mvalid[y] &= ~(r->ownbits & ~kept);
+            }
+        }
+        r->boxed = 0;
+    }
+    if (bits) {
+        r->ownbits = bits;
+        r->ownx0 = x0 >> 4;
+        r->ownx1 = x1 >> 4;
+        r->own0 = y0;
+        r->own1 = y1;
+        r->boxed = 1;
+        /* no page owes its groups from here on, nor comes to */
+        for (q = 0; q < r->npages; q++) {
+            own_out(r, r->owed[q]);
+        }
+        own_out(r, r->now);
+    }
+    return 0;
+}
+#endif
 
 void STDL_SDL2_GetPresentTimes(SDL_Renderer *renderer, Uint32 *convert,
                                Uint32 *flip, int reset)

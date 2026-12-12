@@ -828,6 +828,60 @@ no TT or Falcon to hand, not to play it: the picture is a rough
     that version's colours on every screen, with nothing counted or
     noted: 2-4% less a frame in play on an STE and a Mega STE, and 8%
     less work in its cutscenes on a Mega STE.
+- **A program's own box** (`STDL_SDL2_SetOwnBox(renderer, &box)`): a
+  program whose picture comes ready in an ST's four planes, a view
+  another processor draws, writes it straight into the page about to
+  be shown, `STDL_GetVideoSurface()->pixels`, inside a box it gives
+  first. The page's row 0 is the screen's row (240 less the page's
+  height) / 2 (480 on the wide screen, below, which takes a box too),
+  so a 320x200 window on ST Low writes its own rows. The box is in the
+  program's coordinates, as a copy's dstrect is; its x on the screen
+  and its width are multiples of 16 (-1 with the error set otherwise),
+  and it is cut to the screen's rows the page has. NULL is none.
+  - **While it is set the renderer writes nothing there**, on any page.
+    A copy into it goes into the chunky copy of the screen alone and is
+    converted onto no page. `SDL_RenderClear`,
+    `STDL_SDL2_ClearScreenNow` and a page owed a clear fill the rest. A
+    page converted again for a new map converts the rest. No page owes
+    its groups, so none is caught up there from the page last shown,
+    and the screen check (`STDL_SDL2_HINT_CHECK`) leaves it out. A frame
+    without a box pays a test of a flag where each of those is done,
+    and an unsigned compare a row in a clear.
+  - **Copies made before the call are converted first**, under the box
+    they were made with, so give the box before writing in it. A page
+    owed a clear by `STDL_SDL2_ClearScreenNow` is cleared round the box
+    in force when it is next drawn on.
+  - **A new box, or NULL, gives the old one back.** Its groups the new
+    box does not take are no longer the screen's in the chunky copy,
+    which has what was copied there meanwhile, and their next copy
+    converts them, a copy of the very pixels it has too (the mechanism
+    `STDL_SDL2_SetCompare` leaves behind it). Until something is drawn
+    there, or a new map converts a page again whole, the pages keep what
+    the program left, and the screen check counts those flips unlike its
+    model.
+  - **A present flips only when something was copied or cleared**: a
+    frame that writes the box and copies nothing is not shown. Copy
+    the rest of the screen every frame, compared as every copy on this
+    screen is, and the frame costs what changed.
+  - **Give the 16 colours too** (`STDL_SDL2_SetSTColours`): what the
+    program writes are slots, which keep their colours only under a map
+    it chose. The add-on's own 16 are made from the chunky copy, the
+    box's pixels among them.
+  - **Why**: one port's view was drawn in an ST's planes by another
+    processor and written into the page after the renderer's work. When
+    it gave a new map the pages went stale, and the present converted
+    the whole page from the chunky copy, the view's box with it, after
+    the view was written: that frame showed what the chunky copy last
+    had there (a loading screen), and the conversion took about 250ms
+    on a Mega STE, where the 34 rows of status bar round the view would
+    have taken about 40 (the port's figures). The catch-up and the
+    clears could write over the view too, which the port worked round
+    by writing it onto the page on show as well for two frames.
+  - `SDL2ST16.TOS` (`examples/sdl2demo.c` built with `SDL2DEMO_ST16`)
+    has a panel of its own, 64x32, its 16 slots as stripes written into
+    the page about to be shown before each present; the boxes pass
+    under it.
+  - It is new: no port has measured a frame with it yet.
 - **A palette change can cost a screen.** Each page holds slots, not
   colours, so when the maps move the next page drawn on is converted
   again whole, from a chunky copy of the screen the renderer keeps
@@ -897,13 +951,24 @@ no TT or Falcon to hand, not to play it: the picture is a rough
   model shows, counts it where the renderer should, and expects the
   renderer's colours seen, maps and registers from that; and fourteen
   of the pixel pairs (the tables, the loop's C, the marking of
-  compared copies, the address test). `SDL2RCST` is the same on the
+  compared copies, the address test). For a program's own box the test
+  writes planes of its own into the box on the page about to be shown,
+  at random frames, and expects every page shown to be the model
+  outside the box and its planes inside, and the groups given back to
+  be converted at their next copy, a copy of the same pixels too, while
+  it copies, clears both ways, gives its own 16 and moves the maps;
+  twenty-one breakages each failed it (the stale conversion, the clears,
+  the catch-up, the batch's whole, partial and pairs groups, the check,
+  the groups given back, the flush at a new box, the box's checks and
+  its cut). `SDL2RCST` is the same on the
   machine (`test_render.c` says how to build it), and passed against
   the real STDL on Hatari's ST, tall, and on its TT and its Falcon on
   VGA; with the pairs, on an ST, an STE, a Mega STE, a TT and a Falcon
   on VGA (the pair loop's assembler with two of its tables swapped
-  failed it on the ST); `SDL2ST.TOS` showed all 240 rows on an STE.
-  The border has not been seen on a real machine with this.
+  failed it on the ST); with the program's own box, on an ST with
+  three pages and with two (Hatari, EmuTOS); `SDL2ST.TOS` showed all
+  240 rows on an STE. The border has not been seen on a real machine
+  with this, nor the box.
 
 ### 640x480 in 16 colours on a TT or a Falcon
 

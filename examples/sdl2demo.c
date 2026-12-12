@@ -52,6 +52,14 @@
  * moves. S switches between those and the add-on's own; on a TT or a
  * Falcon the call says no, and it is SDL2DEMO.
  *
+ * SDL2ST16 has a panel of the program's own too, a box of 64x32 whose
+ * pixels it writes as an ST's four planes straight into the page about
+ * to be shown (STDL_GetVideoSurface's), as a program whose picture comes
+ * ready in planes would: the box is given first (STDL_SDL2_SetOwnBox),
+ * and from then on the renderer writes nothing there, so the boxes pass
+ * under it. Its stripes are the 16 slots, which mean the program's
+ * colours only while they are its own (S shows the difference).
+ *
  * And once more as SDL2WIDE (SDL2DEMO_WIDE): a 640x480 window, which on
  * a TT or a Falcon the experimental build shows on STDL's 640x480 in 16
  * colours (STDL_RESPONSIVE_WIDE), the 16 made from the colours on screen
@@ -62,6 +70,9 @@
 
 #include "SDL.h"
 #include "SDL_stdl.h"
+#ifdef SDL2DEMO_ST16
+#include <stdl/stdl.h>          /* STDL_GetVideoSurface: the pages */
+#endif
 #ifdef SDL2DEMO_WIDE
 #include <stdio.h>
 #include "SDL_stdl_bench.h"
@@ -116,6 +127,44 @@ static int st_give(SDL_Renderer *ren, const SDL_Palette *pal)
     }
     return STDL_SDL2_SetSTColours(ren, st_map, c) == 0;
 }
+
+/* the panel, the program's own box: x and width on the screen's groups
+ * of 16 pixels, and inside the rows of a page of 200 too */
+#define PANEL_X 16
+#define PANEL_Y 24
+#define PANEL_W 64
+#define PANEL_H 32
+
+/* the panel's planes into the page about to be shown: the 16 slots as
+ * stripes 4 pixels wide, moved on by step. A group of 16 pixels is four
+ * words, a plane each, the leftmost pixel the top bit; the page's row 0
+ * is the screen's (240 less its rows) / 2, 20 on an ST whose bottom
+ * border did not open. */
+static void panel(unsigned step)
+{
+    STDL_Surface *page = STDL_GetVideoSurface();
+    Uint8 *row = page->pixels + (PANEL_Y - (H - page->h) / 2) * page->pitch
+               + PANEL_X / 16 * 8;
+    Uint16 w[PANEL_W / 16][4];
+    int g, p, i, y;
+    for (g = 0; g < PANEL_W / 16; g++) {
+        for (p = 0; p < 4; p++) {
+            unsigned bits = 0;
+            for (i = 0; i < 16; i++) {
+                bits = (bits << 1) | ((((g * 4 + i / 4 + step) & 15) >> p) & 1);
+            }
+            w[g][p] = (Uint16)bits;
+        }
+    }
+    for (y = 0; y < PANEL_H; y++, row += page->pitch) {
+        Uint16 *d = (Uint16 *)(void *)row;
+        for (g = 0; g < PANEL_W / 16; g++) {
+            for (p = 0; p < 4; p++) {
+                *d++ = w[g][p];
+            }
+        }
+    }
+}
 #endif
 
 /* the tone's phase step a sample, 16.16 of a cycle; 0 is silence */
@@ -157,7 +206,8 @@ int main(int argc, char *argv[])
 #endif
     int x, y, i, ox, oy, quit = 0;
 #ifdef SDL2DEMO_ST16
-    int own;
+    int own, mybox;
+    SDL_Rect box16;
 #endif
     (void)argc;
     (void)argv;
@@ -202,6 +252,13 @@ int main(int argc, char *argv[])
 #ifdef SDL2DEMO_ST16
     st_bands();
     own = st_give(ren, pal);
+    /* the panel's box, before anything is written there; -1 on a TT's
+     * or a Falcon's 256 colours, and no panel */
+    box16.x = PANEL_X;
+    box16.y = PANEL_Y;
+    box16.w = PANEL_W;
+    box16.h = PANEL_H;
+    mybox = STDL_SDL2_SetOwnBox(ren, &box16) == 0;
 #endif
 
     for (y = 0; y < H; y++) {
@@ -347,6 +404,11 @@ int main(int argc, char *argv[])
 #ifdef SDL2DEMO_ST16
         if (own) {
             own = st_give(ren, pal);
+        }
+        /* the panel on the page this present shows, which the renderer
+         * leaves alone; something else was copied, so the present flips */
+        if (mybox) {
+            panel(SDL_GetTicks() / 100);
         }
 #endif
         SDL_RenderPresent(ren);

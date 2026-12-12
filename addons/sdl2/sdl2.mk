@@ -365,8 +365,9 @@ $(SDL2STCMINILIB): $(SDL2STCMINIOBJS) $(SDL2STXCMINIOBJS)
 	$(AR) rcs $@ $(SDL2STCMINIOBJS) $(SDL2STXCMINIOBJS)
 
 # The add-on's example built for this archive, three ways: SDL2ST as an
-# ST runs it; SDL2ST16 with the program's own 16 colours on an ST
-# (STDL_SDL2_SetSTColours, sdl2demo.c's SDL2DEMO_ST16); and SDL2WIDE at
+# ST runs it; SDL2ST16 with the program's own 16 colours on an ST and a
+# panel of its own planes (STDL_SDL2_SetSTColours, STDL_SDL2_SetOwnBox,
+# sdl2demo.c's SDL2DEMO_ST16); and SDL2WIDE at
 # 640x480 in 16 colours on a TT or a Falcon (SDL2DEMO_WIDE:
 # STDL_RESPONSIVE_WIDE through the ST build's 16 colours).
 SDL2STDEMOS = dist/SDL2ST.TOS dist/SDL2ST16.TOS dist/SDL2WIDE.TOS

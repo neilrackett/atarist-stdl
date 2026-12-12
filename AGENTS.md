@@ -2076,6 +2076,67 @@ rules below keep it from being anything else's.
     `SDL2ST16.TOS` (`SDL2DEMO_ST16` in `sdl2demo.c`, `make sdl2st`),
     whose code under that macro leaves `SDL2DEMO.TOS` and `SDL2ST.TOS`
     byte for byte as they were.
+  - A program can keep a box of the screen as its own
+    (`STDL_SDL2_SetOwnBox`, December 2026), for a picture that comes
+    ready in an ST's planes and is written into the page about to be
+    shown: one port's view, drawn by another processor, was overwritten
+    by a stale page's conversion from the chunky copy (a loading screen
+    shown for a frame, and about 250ms on a Mega STE where the status
+    bar round it would have taken about 40, the port's figures), and by
+    the catch-up and the clears. What it relies on:
+    - **No page owes the box, so the catch-up needs no change.** A
+      page's `owed` comes only from `now` (`frame_rows`), so the box is
+      taken out of `now` wherever it is filled whole (`SDL_RenderClear`,
+      a stale page's present) and out of every `owed` and `now` when it
+      is given (`own_out`); `catch_up` and `catch_group` then never
+      reach it.
+    - **The batch loses the box before it is converted** (`own_unbatch`,
+      in `flush`): its whole groups, its pairs groups, and its partial
+      groups with their pixel masks, as `flush` clears a row's pixel
+      masks only where the row has partial groups. `bpair` is not a
+      subset of `bwhole`: left with box bits, a row whose other groups
+      went stayed in the batch (broken on purpose, only a sequence of
+      pairs copies into the box alone failed it, which `own_box_rules`
+      now has). The copy still goes into the chunky copy.
+    - **A box takes effect at the copies made after it**: the call
+      flushes the batch under the old box first. A page owed a clear by
+      `STDL_SDL2_ClearScreenNow` is cleared round the box in force when
+      it is next drawn on, not at the call, as a third page may be on
+      show.
+    - **Given back, the box is `STDL_SDL2_SetCompare`'s holes**: its
+      groups the new box does not take come out of `mvalid` (`holes`
+      set, `mvalid` made whole first where it was), so their next copy
+      converts them however equal to the chunky copy.
+    - **The cost without a box is a flag test** in `flush`,
+      `SDL_RenderClear`, the check, the stale present and `st_fill`, and
+      an unsigned compare a row in `st_fill`: no mask built a row.
+      `video.st.o` grew 2,044 bytes (17,484 to 19,528; the helpers out
+      of line saved 76), with no new libgcc call (`nm -u` the same).
+    - **Its test** (`test_render_st`, `own_box_rules` and the random
+      run's `own_random`) writes planes of its own into the box on the
+      page about to be shown at random frames, keeps a bit a pixel of
+      the box's bytes the program owns (`tmine`), the planes it knows a
+      page holds (`tkn`) and the pages owed a clear (`towes`), and
+      expects each page shown to be the model outside the box and those
+      planes inside, and the add-on's check to count exactly the flips
+      the groups given back leave unlike the model (`lies`). Twenty-one
+      breakages each failed it, one only under ASan (the box not cut to
+      the page's rows); the first sequence passed `bpair`'s (above).
+    - The 68020 build has no such call: `make sdl2` with the change left
+      all 72 objects of `libstdl-sdl2.a` and `libstdl-sdl2-cmini.a`
+      byte for byte as they were (the archives differ in their members'
+      dates alone), and `libstdl.a` and `SDL2DEMO.TOS` too.
+    - On the machine `SDL2RCST` and `SDL2RCS2`, which run the same test
+      through the assembler's conversion and the real pages, passed on
+      Hatari's ST (EmuTOS 1.4, 4MB) with three pages and two, 0
+      failures, each about 4m15s of the host's time (fast-forward, one
+      `waitfor` past `run.sh`'s two minutes: chain several). The wide
+      screen's box (40 groups, the compare's assembler) was run on the
+      host only, not as `SDL2RCWD` on a TT. Its example is `SDL2ST16.TOS`'s
+      panel (`panel()` in `sdl2demo.c`), whose code under
+      `SDL2DEMO_ST16` leaves `SDL2DEMO.TOS`, `SDL2ST.TOS` and
+      `SDL2WIDE.TOS` byte for byte as they were; Hatari's STE showed
+      its stripes moving and the boxes passing under it.
   - Check the machine as well as the host: the count's first
     assembler stored 0xFF (`st`) where `st_mark` stores 1, which every
     use of the colours seen took as the same, and the host's C twin

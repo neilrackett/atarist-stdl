@@ -446,6 +446,23 @@ Falcon that binary shows what the 68020 build shows, frame for frame,
   the choice back. `SDL2ST16.TOS` (`examples/sdl2demo.c` with
   `SDL2DEMO_ST16`) shows it: a map made once, the 16 given again as
   the palette cycles.
+- A picture that comes ready in an ST's four planes (a view another
+  processor draws) is written straight into the page about to be shown,
+  `STDL_GetVideoSurface()->pixels`, in a box given first with
+  `STDL_SDL2_SetOwnBox(ren, &box)`: x and width on 16-pixel groups of
+  the screen (else -1), in the program's coordinates as a copy's
+  dstrect. From then on the renderer writes nothing there on any page:
+  copies into it go to its chunky copy only, the clears and a screen
+  converted again for a new map go round it, no page is caught up there,
+  and the screen check leaves it out. Give your own 16 too, so that the
+  slots you write mean the same colours from frame to frame. Copy
+  something every frame (the rest of the screen, compared, as usual):
+  a present with nothing copied does not flip. A new box or NULL gives
+  the old one back, whose groups the next copy there converts, the
+  same pixels as before too; the pages keep what you left there until
+  then, or until new maps convert a page again. `SDL2ST16.TOS` writes a
+  panel so (`panel()` in `examples/sdl2demo.c`); docs/sdl2.md, "A
+  program's own box".
 - 640x480 in 16 colours on a TT or a Falcon: a first window wider than
   320 gets STDL's wide screen (`STDL_RESPONSIVE_WIDE`) through this same
   16-colour path, in this build only (`SDL_GetDesktopDisplayMode` says

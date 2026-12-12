@@ -100,8 +100,9 @@ extern int STDL_SDL2_SetSTColours(SDL_Renderer *renderer, const Uint8 *map,
  * none, gives the old one back: its groups the new one does not take
  * are converted at their next copy, whatever the pixels, and until
  * something is drawn there (or new maps convert a page again) the pages
- * keep what the program left. Give the box before writing in it. -1 on a TT's or a Falcon's 256-colour
- * screen; in the build for them there is no such call.
+ * keep what the program left. Give the box before writing in it. -1 on a
+ * TT's or a Falcon's 256-colour screen; in the build for them there is no
+ * such call.
  */
 extern int STDL_SDL2_SetOwnBox(SDL_Renderer *renderer, const SDL_Rect *box);
 

@@ -16,6 +16,11 @@ stdl_state_t stdl;
 STDL_Surface stdl_screen;
 
 void (*stdl_shutdown_audio)(void);
+void (*stdl_shutdown_opl)(void);
+uint16_t stdl_voice_hz;
+long (*stdl_opl_mix)(void *dst, long frames);
+uint8_t stdl_opl_vol = 64;
+void (*stdl_opl_move)(int before);
 void (*stdl_shutdown_music)(void);
 void (*stdl_shutdown_vbl)(void);
 void (*stdl_shutdown_console)(void);
@@ -385,6 +390,10 @@ static void release_hardware(void)
     if (stdl_shutdown_audio != NULL) {
         stdl_shutdown_audio();
         stdl_shutdown_audio = NULL;
+    }
+    if (stdl_shutdown_opl != NULL) {
+        stdl_shutdown_opl();
+        stdl_shutdown_opl = NULL;
     }
     if (stdl_shutdown_route != NULL) {
         /* after the DMA has stopped */

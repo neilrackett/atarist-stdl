@@ -56,7 +56,7 @@ pipeline to copy into a game's own Makefile. The results are tracked, so
 | MULDIV.TOS   | `muldiv.c`    | linked with `STDL_ARITH020` (`arith020.mk`): ordinary 32-bit `x * fov / z`, one `muls.l` and `divs.l` on a TT or a Falcon, libgcc's on an ST; prints points projected a second both ways. In Hatari over twice as many on a TT or a Falcon, 3% fewer on an STE |
 | SFXDEMO.TOS  | `sfxdemo.c`   | Degas splash, YM effects stealing/restoring music voices, joystick key emulation |
 | TONEDEMO.TOS | `tonedemo.c`  | live notes on the three YM voices: a fourth note displacing and returning        |
-| OPLDEMO.TOS  | `opldemo.c`   | an OPL2 register stream (the IMF games' music format) replayed as YM notes       |
+| OPLDEMO.TOS  | `opldemo.c`   | an OPL2 register stream (the IMF games' music format) replayed as YM notes, or as FM on MD/SideBlaster's OPL3 mixed with a hi-hat sample on the voices |
 | MUSICVU.TOS  | `musicvu.c`   | YM music from memory: VU meter from the stream's registers, position, seeking; on a TT, T switches its internal speaker (`STDL_UseTTSpeaker`) |
 | POLYDEMO.TOS | `polydemo.c`  | convex polygons XORed into single planes, a glenz look; T: triple buffering      |
 | PATDEMO.TOS  | `patdemo.c`   | pattern-filled polygons: Bayer dither shading, a screen door, sub-pixel motion   |

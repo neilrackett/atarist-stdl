@@ -98,8 +98,14 @@ void Mix_ResumeMusic(void)  { STDL_ResumeMusic(); }
 int  Mix_PausedMusic(void)  { return STDL_PausedMusic(); }
 int  Mix_PlayingMusic(void) { return STDL_PlayingMusic(); }
 
+/* the YM music's, and the real OPL's in the voices (STDL_OplVolume,
+ * through its byte, so this does not link the OPL in): half, as a
+ * voice's volume is 0-64 */
 int Mix_VolumeMusic(int volume)
 {
+    if (volume >= 0) {
+        stdl_opl_vol = (uint8_t)(volume > 128 ? 64 : volume / 2);
+    }
     return STDL_VolumeMusic(volume);
 }
 

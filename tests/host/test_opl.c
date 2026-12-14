@@ -9,7 +9,15 @@
  * change while keyed bending in place, a rewritten key-on not
  * restriking, operator offsets mapping to the right channel, key-off
  * freeing the voice, and reset keying everything off while leaving
- * the program's own slots alone.
+ * the program's own slots alone. Then an SBLA cookie: writes and
+ * delays passed through untouched with the YM left alone, the DMA
+ * claimed at STDL_OplRate's rate and given back, a reset reopening
+ * it, the exit closing it; the mix output at the voices' rate while
+ * they are open, its read handed to the mixer; the voices opening and
+ * closing moving it between the two, every register written again
+ * with the key-ons last, and writes made meanwhile kept; the volume;
+ * and the cover kept where the cookie is too old, has no OPL, has no
+ * DMA to play through, or the DMA is a sample's.
  */
 #include <stdio.h>
 #include <string.h>
@@ -34,6 +42,78 @@ static void key_on(int ch, int fnum)
     STDL_OplWrite((uint8_t)(0xA0 + ch), (uint8_t)(fnum & 0xFF));
     STDL_OplWrite((uint8_t)(0xB0 + ch),
                   (uint8_t)(0x20 | (4 << 2) | ((fnum >> 8) & 3)));
+}
+
+
+/* A stand-in SBLA: what it was asked, in order. */
+typedef struct {
+    uint32_t magic;
+    uint16_t version, backend;
+    uint32_t flags;
+    void (*write)(long, long);
+    long (*status)(void);
+    void *stats, *log;
+    long (*open)(void);
+    void (*close)(void);
+    void (*delay)(long);
+    void (*out)(long, long);
+    long (*in)(long);
+    const void *levels;
+    long (*open_as)(long, long);
+    long (*read)(void *, long);
+} fake_sbla;
+
+extern const void *stdl_host_sbla;
+static long calls[512][3];
+static int ncalls;
+static long open_result;
+
+static void note(long what, long a, long b)
+{
+    if (ncalls < 512) {
+        calls[ncalls][0] = what;
+        calls[ncalls][1] = a;
+        calls[ncalls][2] = b;
+        ncalls++;
+    }
+}
+static void f_write(long reg, long val) { note('W', reg, val); }
+static void f_close(void) { note('C', 0, 0); }
+static void f_delay(long us) { note('D', us, 0); }
+/* the rate asked for, unless open_result says otherwise */
+static long f_open_as(long out, long hz)
+{
+    note('O', out, hz);
+    return open_result ? open_result : hz;
+}
+static long f_read(void *dst, long frames)
+{
+    (void)dst;
+    return frames;
+}
+
+static fake_sbla api = {
+    0x53424C41UL, 5, 1, 2 | 4 | 8, f_write, NULL, NULL, NULL, NULL,
+    f_close, f_delay, NULL, NULL, NULL, f_open_as, f_read
+};
+
+/* the call index of the write of reg, or -1 */
+static int write_at(long reg)
+{
+    int i;
+
+    for (i = 0; i < ncalls; i++) {
+        if (calls[i][0] == 'W' && calls[i][1] == reg) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* the cover's state now: nothing keyed, the mixer all off */
+static int ym_quiet(void)
+{
+    return STDL_ToneActive(-1) == 0;
 }
 
 int main(void)
@@ -147,6 +227,164 @@ int main(void)
     STDL_ToneOff(-1);
     vbl_fn();
     CHECK(stdl_host_ym[7] == 0xFF, "mixer %02x", stdl_host_ym[7]);
+
+    /* ---- an SBLA cookie ---- */
+    stdl_host_sbla = &api;
+    open_result = 0;
+    stdl.dma_owner = STDL_DMA_FREE;
+    ncalls = 0;
+    STDL_OplReset();
+    CHECK(ncalls == 1 && calls[0][0] == 'O' && calls[0][1] == 1
+          && calls[0][2] == 12517, "reset should open the DMA at 12517");
+    CHECK(STDL_OplIsFM() == 1, "not FM with the cookie");
+    CHECK(stdl.dma_owner == STDL_DMA_OPL, "DMA owner %u", stdl.dma_owner);
+    CHECK(stdl_shutdown_opl != NULL, "no shutdown hook");
+    CHECK(stdl_opl_move != NULL && stdl_opl_mix == NULL,
+          "the move set, no mix");
+    ncalls = 0;
+    STDL_OplWrite(0x43, 0x08);
+    key_on(0, 0x244);
+    STDL_OplWrite(0x20, 0x21);          /* timbre: the cover drops it */
+    STDL_OplDelay(1786);
+    vbl_fn();
+    CHECK(ncalls == 5, "calls %d", ncalls);
+    CHECK(calls[0][0] == 'W' && calls[0][1] == 0x43 && calls[0][2] == 8,
+          "first write");
+    CHECK(calls[1][1] == 0xA0 && calls[1][2] == 0x44, "F-number write");
+    CHECK(calls[2][1] == 0xB0 && calls[2][2] == (0x20 | (4 << 2) | 2),
+          "key-on write");
+    CHECK(calls[3][1] == 0x20 && calls[3][2] == 0x21, "timbre write");
+    CHECK(calls[4][0] == 'D' && calls[4][1] == 1786, "delay");
+    CHECK(ym_quiet(), "the YM should play nothing with the cookie");
+
+    /* the voices open: off the DMA first, writes meanwhile kept, then
+     * into the voices at their rate, everything written again */
+    ncalls = 0;
+    stdl_opl_move(1);
+    CHECK(ncalls == 1 && calls[0][0] == 'C'
+          && stdl.dma_owner == STDL_DMA_FREE, "off the DMA for the voices");
+    STDL_OplWrite(0x60, 0xF2);          /* from the replay interrupt  */
+    vbl_fn();
+    CHECK(ncalls == 1 && ym_quiet(), "a write while moving went out");
+    stdl.dma_owner = STDL_DMA_VOICES;
+    stdl_voice_hz = 6258;
+    stdl_opl_move(0);
+    CHECK(calls[1][0] == 'O' && calls[1][1] == 4 && calls[1][2] == 6258,
+          "into the voices at 6258");
+    CHECK(stdl_opl_mix == f_read, "the mixer has no read");
+    CHECK(STDL_OplIsFM() && stdl.dma_owner == STDL_DMA_VOICES,
+          "the voices keep the DMA");
+    CHECK(write_at(0x43) > 1 && write_at(0x60) > 1 && write_at(0x20) > 1
+          && write_at(0xA0) > 1, "not every register written again");
+    CHECK(calls[write_at(0x60)][2] == 0xF2, "the write made meanwhile");
+    CHECK(write_at(0xB0) > write_at(0x43) && write_at(0xB0) > write_at(0xA0)
+          && write_at(0xBD) == ncalls - 1, "the key-ons not last");
+    CHECK(write_at(0x02) < 0 && write_at(0x04) < 0, "the timers replayed");
+    CHECK(ym_quiet(), "the YM played the replay");
+
+    /* nothing changed: nothing done */
+    ncalls = 0;
+    stdl_opl_move(1);
+    stdl_opl_move(0);
+    CHECK(ncalls == 0, "a second open of the voices moved it");
+
+    /* a reset with the voices open opens the mix again */
+    ncalls = 0;
+    STDL_OplReset();
+    CHECK(ncalls == 2 && calls[1][0] == 'O' && calls[1][1] == 4,
+          "a reset in the voices");
+
+    /* the voices close: back on the DMA, at the rate asked for */
+    CHECK(STDL_OplRate(6000) == 12517, "the rate");
+    CHECK(STDL_OplRate(-1) == 6258, "6000 is 6258");
+    key_on(1, 0x244);
+    ncalls = 0;
+    stdl.dma_owner = STDL_DMA_FREE;
+    stdl_voice_hz = 0;
+    stdl_opl_move(0);
+    CHECK(calls[0][0] == 'C' && calls[1][0] == 'O' && calls[1][1] == 1
+          && calls[1][2] == 6258, "back on the DMA at 6258");
+    CHECK(stdl_opl_mix == NULL && stdl.dma_owner == STDL_DMA_OPL,
+          "the DMA not the OPL's again");
+    CHECK(write_at(0xB1) > 1, "the music not carried back");
+    (void)STDL_OplRate(12517);
+
+    /* the voices at a rate the cookie will not play: the cover */
+    stdl.dma_owner = STDL_DMA_VOICES;
+    stdl_voice_hz = 6258;
+    open_result = 25033;
+    ncalls = 0;
+    stdl_opl_move(1);
+    stdl_opl_move(0);
+    CHECK(calls[ncalls - 1][0] != 'W' && write_at(0xB1) < 0,
+          "replayed into a refused session");
+    CHECK(!STDL_OplIsFM() && stdl_opl_mix == NULL, "the wrong rate kept");
+    CHECK(calls[0][0] == 'C' && calls[1][0] == 'O' && calls[2][0] == 'C',
+          "a session at the wrong rate left open");
+    CHECK(STDL_ToneActive(1), "the cover did not take the music");
+    STDL_ToneOff(-1);
+    vbl_fn();
+    stdl.dma_owner = STDL_DMA_FREE;
+    stdl_voice_hz = 0;
+    open_result = 0;
+
+    /* the volume */
+    CHECK(STDL_OplVolume(32) == 64 && stdl_opl_vol == 32, "volume 32");
+    CHECK(STDL_OplVolume(100) == 32 && STDL_OplVolume(-1) == 64,
+          "volume clamped");
+
+    /* a second reset closes and opens afresh */
+    STDL_OplReset();
+    ncalls = 0;
+    STDL_OplReset();
+    CHECK(ncalls == 2 && calls[0][0] == 'C' && calls[1][0] == 'O',
+          "reset should close then open");
+    CHECK(stdl.dma_owner == STDL_DMA_OPL, "DMA kept across reset");
+
+    /* the exit closes it and gives the DMA back */
+    ncalls = 0;
+    stdl_shutdown_opl();
+    CHECK(ncalls == 1 && calls[0][0] == 'C', "exit should close");
+    CHECK(STDL_OplIsFM() == 0 && stdl.dma_owner == STDL_DMA_FREE,
+          "exit should leave the cover and a free DMA");
+    CHECK(stdl_shutdown_opl == NULL, "hook left set");
+
+    /* no DMA output here: the cover, the DMA untouched */
+    open_result = -2;
+    STDL_OplReset();
+    CHECK(STDL_OplIsFM() == 0 && stdl.dma_owner == STDL_DMA_FREE,
+          "no DMA output should mean the cover");
+    CHECK(stdl_opl_move == NULL, "a move with nothing to move");
+    open_result = 0;
+
+    /* the DMA a sample's: not even asked */
+    stdl.dma_owner = STDL_DMA_SAMPLE;
+    ncalls = 0;
+    STDL_OplReset();
+    CHECK(ncalls == 0 && STDL_OplIsFM() == 0, "a sample owns the DMA");
+    stdl.dma_owner = STDL_DMA_FREE;
+
+    /* the emulator's version 1, the version before the mix, and an
+     * OPL-less one: the cover */
+    api.version = 1;
+    STDL_OplReset();
+    CHECK(ncalls == 0 && STDL_OplIsFM() == 0, "version 1 opened");
+    api.version = 4;
+    STDL_OplReset();
+    CHECK(ncalls == 0 && STDL_OplIsFM() == 0, "version 4 opened");
+    api.version = 5;
+    api.flags = 1;
+    STDL_OplReset();
+    CHECK(ncalls == 0 && STDL_OplIsFM() == 0, "no-OPL cookie opened");
+    api.flags = 2 | 4 | 8;
+
+    /* and with the cover back, a key-on is heard on the YM again */
+    key_on(0, 0x244);
+    vbl_fn();
+    CHECK(STDL_ToneActive(0), "the cover after the cookie");
+    STDL_ToneOff(-1);
+    vbl_fn();
+    stdl_host_sbla = NULL;
 
     stdl_shutdown_music();
     if (failures == 0) {

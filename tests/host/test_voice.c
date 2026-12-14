@@ -86,6 +86,23 @@ static void mix_blocks(int8_t (*out)[RING], int from, int to)
     }
 }
 
+/* opl.c's side, faked: the music a constant 100, and the moves asked
+ * for, a digit each (2 before, 1 after) */
+static long opl_reads;
+static int move_log;
+
+static long fake_opl(void *dst, long frames)
+{
+    memset(dst, 100, (size_t)frames);
+    opl_reads += frames;
+    return frames;
+}
+
+static void fake_move(int before)
+{
+    move_log = move_log * 16 + before + 1;
+}
+
 /* the samples rewritten where they are */
 static void flip_samples(int8_t (*s)[4000], int nv)
 {
@@ -709,6 +726,43 @@ int main(void)
     CHECK(r[0] == 32, "Falcon ring block 0 not refilled: %d", r[0]);
     STDL_CloseVoices();
     stdl.mach.mch_cookie = 0;
+
+    /* The real OPL's music in the voices (opl.c's stdl_opl_mix): read a
+     * block at a time and mixed as one more voice at stdl_opl_vol, the
+     * rate given out while open, the move asked for either side of
+     * opening and after closing. */
+    move_log = 0;
+    stdl_opl_move = fake_move;
+    open_fresh();
+    CHECK(move_log == 0x21, "the move around the open: %x", move_log);
+    CHECK(stdl_voice_hz == 6258, "the voices' rate: %u", stdl_voice_hz);
+    stdl_opl_mix = fake_opl;
+    opl_reads = 0;
+    tick_at(0);                 /* blocks 1-3: the music alone, halved */
+    r = ring_base();
+    CHECK(opl_reads == 3 * BLOCK, "the music read %ld frames", opl_reads);
+    CHECK(r[BLOCK] == 50 && r[3 * BLOCK + BLOCK - 1] == 50,
+          "the music alone: %d", r[BLOCK]);
+    STDL_SetVoice(0, plus, sizeof(plus), 0, sizeof(plus), 6258, 64);
+    tick_at(3 * BLOCK);         /* blocks 0-2: and a voice, 50 + 32 */
+    CHECK(r[0] == 82, "the music and a voice: %d", r[0]);
+    stdl_opl_vol = 0;           /* silent, but still read */
+    opl_reads = 0;
+    tick_at(0);                 /* block 3 */
+    CHECK(opl_reads == BLOCK && r[3 * BLOCK] == 32,
+          "the music at volume 0: %ld, %d", opl_reads, r[3 * BLOCK]);
+    stdl_opl_vol = 64;
+    STDL_StopVoice(0);
+    STDL_SetVoice(0, plus, sizeof(plus), 0, sizeof(plus), 6258, 64);
+    STDL_SetVoice(1, plus, sizeof(plus), 0, sizeof(plus), 6258, 64);
+    tick_at(BLOCK);             /* block 0: 50 + 32 + 32, in words */
+    CHECK(r[0] == 114, "the music and two voices: %d", r[0]);
+    stdl_opl_mix = NULL;
+    move_log = 0;
+    STDL_CloseVoices();
+    CHECK(move_log == 0x1 && stdl_voice_hz == 0,
+          "the move after closing: %x, %u", move_log, stdl_voice_hz);
+    stdl_opl_move = NULL;
 
     if (failures) {
         printf("%d FAILURES\n", failures);

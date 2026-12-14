@@ -2008,6 +2008,16 @@ a newer one, newest release first. A release that changes a call
 already released says so here, with what a caller changes; the build
 finds every old use.
 
+### v1.41.0: the console off the screen
+
+New, with nothing to change: `STDL_UseConsole` (`<stdl/stdl_video.h>`).
+`STDL_UseConsole(0)` keeps what a program prints from being drawn into
+its screen's pages, from the next mode set (at once where a mode is
+set) until `STDL_Quit`, an exit or the terminate path; 1 gives the
+console back and -1 asks. The console stays on by default, for a
+program that shows its own text through it. Hatari's `--conout` still
+has every line.
+
 ### v1.39.0: a TT's internal speaker off
 
 On a TT, `STDL_Init` now turns the internal speaker off, and every exit

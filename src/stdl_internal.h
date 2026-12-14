@@ -415,6 +415,27 @@ static __inline__ uint8_t stdl_sync_hz(void)
     return (STDL_SYNC_REG & 2) ? 50 : 60;
 }
 uint8_t stdl_measure_vbl(void);
+#ifdef __m68k__
+/* The 200Hz clock with the count inside its tick, 38,400 a second:
+ * TOS runs Timer C at a prescale of 64 (TCDCR's bits 4-6 at 5), and it
+ * counts 192 down to 1 a tick. STDL_GetHz38400 (hz38400.c, an object of
+ * its own for the programs that profile) and the rate's measurement
+ * read it here. */
+#define STDL_MFP_TCDCR  (*(volatile uint8_t *)0xFFFFFA1DUL)
+#define STDL_MFP_TCDR   (*(volatile uint8_t *)0xFFFFFA23UL)
+static __inline__ uint32_t stdl_hz38400(void)
+{
+    uint32_t t;
+    uint8_t c;
+
+    /* read again if the tick moved on between the two reads */
+    do {
+        t = STDL_HZ200;
+        c = STDL_MFP_TCDR;
+    } while (t != STDL_HZ200);
+    return (t << 7) + (t << 6) + (uint32_t)(192 - c);
+}
+#endif
 /*
  * Memory the hardware has to reach, which is not the same as memory
  * the CPU can reach. The Shifter and the sound DMA see ST RAM only;

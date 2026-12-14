@@ -135,17 +135,26 @@ static void detect_machine(void)
  * run from the sync register stdl_sync_hz() reads on an ST. The 50
  * assumed there before was wrong on a Falcon on a VGA monitor (60) and
  * in Hatari's TT (60.6 in ST Low), and every VBL-paced sequencer -
- * music, effects, the voice tick - ran 20% fast. Twenty frames against
- * the 200Hz timer, about a third of a second; snapped to 50 or 60
+ * music, effects, the voice tick - ran 20% fast. Snapped to 50 or 60
  * within 2, the rates those sequencers are written for, so the
  * timer's jitter cannot move a tempo between runs. Bounded both ways,
  * keeping what it had if the VBL stands still.
+ *
+ * Six frames against the 38,400Hz clock (stdl_hz38400), a tenth of a
+ * second, to a count of 26us at each end. It was twenty against the
+ * 200Hz timer, a third of a second and still a tick either way: taken
+ * at the init and again after the mode set, one port's start waited a
+ * second for them. Twenty against the 200Hz timer still where Timer C
+ * runs at some other prescale than TOS's, which leaves the finer clock
+ * wrong.
  */
 uint8_t stdl_measure_vbl(void)
 {
     uint32_t f, t0, t1;
     uint16_t hz10;
     int n;
+    const int fine = (STDL_MFP_TCDCR & 0x70) == 0x50;
+    const int frames = fine ? 6 : 20;
 
     t0 = STDL_HZ200;
     f = STDL_FRCLOCK;
@@ -155,7 +164,8 @@ uint8_t stdl_measure_vbl(void)
         }
     }
     t0 = STDL_HZ200;
-    for (n = 0; n < 20; n++) {
+    t1 = fine ? stdl_hz38400() : 0;
+    for (n = 0; n < frames; n++) {
         f = STDL_FRCLOCK;
         while (STDL_FRCLOCK == f) {
             if (STDL_HZ200 - t0 > 400) {
@@ -163,11 +173,20 @@ uint8_t stdl_measure_vbl(void)
             }
         }
     }
-    t1 = STDL_HZ200 - t0;
-    if (t1 == 0) {
-        return stdl_vbl_hz;
+    if (fine) {
+        /* counts for six frames: 3,840 at 60, 4,608 at 50 */
+        t1 = stdl_hz38400() - t1;
+        if (t1 < 64 || t1 > 0xFFFFUL) {
+            return stdl_vbl_hz;
+        }
+        hz10 = stdl_divu(6UL * 384000UL + t1 / 2, (uint16_t)t1);
+    } else {
+        t1 = STDL_HZ200 - t0;
+        if (t1 == 0) {
+            return stdl_vbl_hz;
+        }
+        hz10 = stdl_divu(40000UL + t1 / 2, (uint16_t)t1);  /* tenths */
     }
-    hz10 = stdl_divu(40000UL + t1 / 2, (uint16_t)t1);  /* tenths */
     if (hz10 >= 480 && hz10 <= 520) {
         return 50;
     }
@@ -605,9 +624,14 @@ STDL_Surface *STDL_SetVideoMode(int w, int h, int bpp, uint32_t flags)
             (void)Setscreen((void *)-1L, (void *)-1L, 0);
         }
         /* a TT's or a Falcon's ST Low runs at the monitor's rate, not
-         * the desktop's, which STDL_Init measured */
-        stdl_vbl_hz = (stdl.mach.mch_cookie >= 0x00020000UL)
-                      ? stdl_measure_vbl() : stdl_sync_hz();
+         * the desktop's, which STDL_Init measured. Its own mode is
+         * measured once set (resp_set_mode): until then the display is
+         * the desktop's still */
+        if (stdl.mach.mch_cookie < 0x00020000UL) {
+            stdl_vbl_hz = stdl_sync_hz();
+        } else if (!resp) {
+            stdl_vbl_hz = stdl_measure_vbl();
+        }
         stdl.video_set = 1;
         stdl_events_install();
     }

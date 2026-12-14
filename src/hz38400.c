@@ -10,21 +10,10 @@
 
 #include "stdl_internal.h"
 
-#define MFP_TCDR    (*(volatile uint8_t *)0xFFFFFA23UL)
-
 uint32_t STDL_GetHz38400(void)
 {
 #ifdef __m68k__
-    uint32_t t;
-    uint8_t c;
-
-    /* Timer C counts 192 down to 1 a 200Hz tick; read again if the
-     * tick moved on between the two reads */
-    do {
-        t = STDL_HZ200;
-        c = MFP_TCDR;
-    } while (t != STDL_HZ200);
-    return (t << 7) + (t << 6) + (uint32_t)(192 - c);
+    return stdl_hz38400();
 #else
     return (STDL_HZ200 << 7) + (STDL_HZ200 << 6);
 #endif

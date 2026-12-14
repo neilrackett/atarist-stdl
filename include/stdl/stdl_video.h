@@ -198,9 +198,10 @@ int STDL_UseTTSpeaker(int on);
  * than the request.
  *
  * On a TT or a Falcon the rate is not the sync register's, and this
- * changes nothing: it measures the display's rate - frames against
- * the 200Hz timer, about a third of a second - and returns that,
- * which is what the rate-aware devices above then divide by (-1
+ * changes nothing: it measures the display's rate - six frames
+ * against the 38,400Hz clock, about a tenth of a second - and
+ * returns that, which is what the rate-aware devices above then
+ * divide by (-1
  * returns the last measurement without taking another). The
  * library measures at STDL_Init and after each STDL_SetVideoMode; a
  * program that sets a TT's or a Falcon's mode itself calls this

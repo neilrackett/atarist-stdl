@@ -655,10 +655,26 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
     a silent STM stream played 60 frames a second against the STE's
     50, VBLCHK failed its boot rate, and every VBL-paced sequencer was
     20% fast. So the rate is measured on a TT or a Falcon (frames
-    against the 200Hz timer, snapped to 50 or 60 within 2) at
+    against a clock, snapped to 50 or 60 within 2) at
     `STDL_Init` and after each mode set, and `STDL_SetRefresh` there
     only measures: on a Falcon it had reported 60 with the display at
     50. A Falcon on VGA had its desktop at 60 and ST Low at 50.6.
+  - **Six frames against the 38,400Hz clock** (`stdl_hz38400`: the
+    200Hz tick and Timer C's count inside it), since December 2026,
+    where it was twenty against the 200Hz timer: a third of a second
+    a measurement, and still a tick either way. One port waited a
+    second of its start for three of them, the init's, the ST mode
+    set's on the desktop it had not left yet, and the responsive
+    set's; the second is no longer taken where a responsive set
+    follows, which measures its own mode. A probe timing the desktop
+    five times on Hatari's TT and Falcon read 600 600 600 601 600
+    tenths, where twenty frames against the 200Hz timer read 597 or
+    606; TTCHK's answers (refresh 60 in ST Low on the TT and the
+    Falcon on RGB, 50 on VGA) and its music tempo were the same before
+    and after, and the port's start was 0.8s shorter in Hatari's TT.
+    Where Timer C runs at another prescale than TOS's 64, which
+    leaves the finer clock wrong, it is twenty frames against the
+    200Hz timer still.
   - Timer B counted 200 events a frame on every machine, but Hatari
     times a TT's and a Falcon's video as an STE's, so that settles
     nothing; rasters are refused there until someone counts on the

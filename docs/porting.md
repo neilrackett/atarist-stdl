@@ -509,8 +509,8 @@ truncates colours to the low N bits rather than rejecting them. See
 * **A TT or a Falcon runs an STE program**, in ST Low, and the
   library covers where they differ:
   - **Rate.** Their display rate is not the sync register's, so it is
-    measured at `STDL_Init` and after each `STDL_SetVideoMode` (about
-    a third of a second there); music, effects and the voice tick
+    measured at `STDL_Init` and after each `STDL_SetVideoMode` (six
+    frames, about a tenth of a second); music, effects and the voice tick
     divide by it. Hatari's TT runs ST Low at 60, a Falcon on VGA its
     desktop at 60. `STDL_SetRefresh` changes nothing there: it measures
     and returns the rate.

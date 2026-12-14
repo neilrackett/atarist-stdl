@@ -1492,15 +1492,16 @@ first.
   the main line, which opens the device for you.
   `examples/opldemo.c`.
   With MD/SideBlaster (a Multi-device cartridge that publishes a real
-  OPL3 as the `SBLA` cookie, version 5), `STDL_OplReset` opens that
+  OPL3 as the `SBLA` cookie), `STDL_OplReset` opens that
   instead and every write goes to it as it is: the game's FM music,
   instruments and drums included, with the tone slots and the YM left
   free. With the voices open (`STDL_OpenVoices`, SDL_mixer's chunks)
   it is mixed into them as one more voice, at their rate and
   `STDL_OplVolume(0-64)`'s volume (64, a full voice, by default;
   `Mix_VolumeMusic` sets it too), so music and effects share the DMA.
-  Without them it takes the DMA alone at `STDL_OplRate(hz)`'s rate
-  (6258, 12517 or 25033; 12517 by default, about 4% of an 8MHz STE).
+  Without them it takes the DMA alone at the DMA rate nearest
+  `STDL_OplRate(hz)` (6258, 12517 or 25033; 12517 by default, about 3%
+  of an 8MHz STE).
   Voices opened or closed while it plays move it between the two and
   the music carries on. Call `STDL_OplDelay(us)` once a replay tick
   (an IMF player at 560Hz: 1786) so writes run in a burst from a VBL

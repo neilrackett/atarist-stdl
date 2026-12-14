@@ -27,7 +27,7 @@
  * console byte, and neither belongs inside an interrupt.
  *
  * With MD/SideBlaster (a Multi-device cartridge that plays an OPL3,
- * published as the SBLA cookie, version 5), the writes go to that
+ * published as the SBLA cookie), the writes go to that
  * chip instead and the game sounds as it did on an AdLib: STDL_OplReset
  * opens it, the tone slots stay free, and STDL_OplDelay spaces the
  * writes as the game's own timer did. Where it is heard:
@@ -75,10 +75,11 @@ void STDL_OplDelay(uint32_t us);
  * known after STDL_OplReset. */
 int STDL_OplIsFM(void);
 
-/* The DMA's rate for the real OPL without the voices: 6258, 12517 or
- * 25033, the nearest to hz (0 is 25033). 12517 unless set; about 2%,
- * 4% and 6% of an 8MHz STE. Used from the next STDL_OplReset, or the
- * next move. Returns the previous; a negative hz only asks. */
+/* The rate asked of the DMA for the real OPL without the voices, which
+ * plays at its nearest of 6258, 12517 and 25033 (0 is 25033; a Falcon
+ * has no 6258, and gets 12517). 12517 unless set; about 2%, 3% and
+ * 4.5% of an 8MHz STE. Used from the next STDL_OplReset, or the next
+ * move. Returns the previous; a negative hz only asks. */
 int STDL_OplRate(int hz);
 
 /* The real OPL's volume in the voices, 0-64 as a voice's: 64, the

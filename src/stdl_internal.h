@@ -1761,8 +1761,8 @@ static __inline__ uint32_t stdl_le32(const uint8_t *p)
  *    otherwise. stdl_opl_vol is its volume, 0-64, as a voice's.
  *  - stdl_opl_move: set while an SBLA OPL is in use. STDL_OpenVoices
  *    calls it with 1 before it takes the DMA and with 0 once done,
- *    STDL_CloseVoices with 0, and the OPL moves out of the way and
- *    back, between the DMA and the mix. From the main line only. */
+ *    STDL_CloseVoices with 0, and the OPL moves between the DMA and the
+ *    mix. From the main line only. */
 extern uint16_t stdl_voice_hz;
 extern long (*stdl_opl_mix)(void *dst, long frames);
 extern uint8_t stdl_opl_vol;

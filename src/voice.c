@@ -605,7 +605,7 @@ static int opl_block(void)
     v->end = (uint32_t)BLOCK_FRAMES << 16;
     v->loopsize = 0;
     v->step = 0x10000UL;
-    v->vt = VT_ROW(stdl_opl_vol > 64 ? 64 : stdl_opl_vol);
+    v->vt = VT_ROW(stdl_opl_vol);
     v->active = 1;
     return 1;
 }

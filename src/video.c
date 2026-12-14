@@ -19,6 +19,7 @@ void (*stdl_shutdown_audio)(void);
 void (*stdl_shutdown_music)(void);
 void (*stdl_shutdown_vbl)(void);
 void (*stdl_shutdown_console)(void);
+void (*stdl_console_set)(void);
 void (*stdl_shutdown_overscan)(void);
 void (*stdl_shutdown_hwscroll)(void);
 void (*stdl_shutdown_rasters)(void);
@@ -572,6 +573,17 @@ void STDL_Quit(void)
 
 /* ---------------------------------------------------------------- */
 
+/* a mode set that worked: TOS's console off its pages, where the
+ * program asked (STDL_UseConsole, console.c), after any routines of
+ * the mode set's own are in its vectors */
+static STDL_Surface *mode_set(STDL_Surface *s)
+{
+    if (s != NULL && stdl_console_set != NULL) {
+        stdl_console_set();
+    }
+    return s;
+}
+
 STDL_Surface *STDL_SetVideoMode(int w, int h, int bpp, uint32_t flags)
 {
     int i;
@@ -636,7 +648,7 @@ STDL_Surface *STDL_SetVideoMode(int w, int h, int bpp, uint32_t flags)
         stdl_events_install();
     }
     if (resp) {
-        return stdl_resp_video->set_mode(w, h, bpp, flags);
+        return mode_set(stdl_resp_video->set_mode(w, h, bpp, flags));
     }
 
     stdl.doublebuf = (flags & (STDL_DOUBLEBUF | STDL_TRIPLEBUF)) ? 1 : 0;
@@ -709,7 +721,7 @@ STDL_Surface *STDL_SetVideoMode(int w, int h, int bpp, uint32_t flags)
     if (stdl_resp_video != NULL) {
         stdl_resp_video->st_mode(h);
     }
-    return &stdl_screen;
+    return mode_set(&stdl_screen);
 }
 
 STDL_Surface *STDL_GetVideoSurface(void)

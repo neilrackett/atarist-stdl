@@ -1520,6 +1520,13 @@ first.
   elsewhere the call records and does nothing. Not
   `STDL_SpeakerOn`, which is a PC-speaker tone on YM voice A. Hatari
   has no speaker: only a real TT tells you whether the sound stopped.
+- Text printed while a mode is set: TOS draws it into a page of the
+  screen (its Logbase), and it stays there, on that page alone, until
+  the program draws over it, so it flickers. `STDL_UseConsole(0)`
+  (before the mode set, or at any time after) drops the console's
+  output from the mode set until `STDL_Quit`, an exit or abort() gives
+  it back. Hatari's `--conout 2` still catches every line: a test
+  waiting for a marker in the log is unaffected.
 - Borders plus the BLiTTER on a Mega STE: no workaround needed
   from v1.15.1. Earlier versions lost the bottom border at 16MHz
   with the cache on whenever a frame drew (a demo's overscan part:

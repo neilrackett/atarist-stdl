@@ -169,6 +169,23 @@ int STDL_UseMegaSteSpeedup(int mode);
 int STDL_UseTTSpeaker(int on);
 
 /*
+ * TOS's console, on or off the screen while a mode of STDL's is set.
+ * What a program prints (printf, Cconws, Bconout to the console) TOS
+ * draws into a page of the screen, its Logbase, where it stays until
+ * the program draws over it: on one page of two or three, shown one
+ * frame in two or three. STDL_UseConsole(0) keeps it off the screen:
+ * from the mode set, or at once where one is set, the console drops
+ * what it is sent, until STDL_Quit, an exit or the terminate path gives
+ * it back, so a message printed after that is on the desktop. An
+ * emulator's capture still has the text: Hatari's --conout takes each
+ * character before the console would have drawn it.
+ * 1 = on (the default), 0 = off, -1 = query. Returns the previous
+ * setting. Call it before the mode set, or at any time after: on again,
+ * the console draws at its cursor as before.
+ */
+int STDL_UseConsole(int on);
+
+/*
  * The display's sync rate: 50 or 60, or -1 to ask without
  * changing. Returns the rate now in effect.
  *

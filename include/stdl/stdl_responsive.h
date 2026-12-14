@@ -128,7 +128,8 @@
  * not the screen alone: the Flip after it has printed shows what the
  * screen holds and clears what is round it. A tall 16-colour screen
  * never holds the text, so the text goes; on a 256-colour one it stays
- * until the program draws over it, as on an ST.
+ * until the program draws over it, as on an ST. STDL_UseConsole(0)
+ * (stdl_video.h) keeps it off the screen altogether.
  *
  * STDL_UpdateRects tells an 8-plane screen what a program wrote to its
  * pixels itself, as SDL_UpdateRect would; the library's own calls need

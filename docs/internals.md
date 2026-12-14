@@ -49,6 +49,7 @@ pointers are declared in `src/stdl_internal.h`:
 | `stdl_pal_apply_hook`, `stdl_pal_raw_hook`, `stdl_pal_write` | palette staging, the responsive screen           | `palette.c`, `video.c`                               |
 | `stdl_blit_policy`, `stdl_ovsc_flip`          | `overscan.c`, while a border is open             | `blitter.c`, `STDL_Flip`                             |
 | `stdl_resp_video`, `stdl_resp`, `stdl_resp_bank` | `STDL_UseResponsive`, inline in its header       | the mode set and Flip; every pixel call on an 8-plane surface; the asset loaders |
+| `stdl_console_set`                            | `STDL_UseConsole(0)` (`console.c`)               | the end of each mode set that worked (`video.c`)     |
 
 `STDL_UseResponsive` is `always_inline` so that a constant argument
 names only the tables of the options asked for. A new optional feature
@@ -103,6 +104,7 @@ interrupt, and each is put back by `release_hardware()`:
 | Rasters                                     | Timer B; a prefix on Timer C             | `raster.c`    | rasters are open              |
 | A split                                     | Timer B; prefixes on the VBL (`$70`) and Timer C | `split.c` | a split is open          |
 | TT console output                           | the `xconout` vectors (`$57E`)           | `responsive.c`| a responsive screen on a TT   |
+| Console output dropped                      | the same vectors, over `responsive.c`'s on a TT | `console.c` | a mode is set, after `STDL_UseConsole(0)` |
 | Termination                                 | `etv_term`, through `Setexc(0x102)`      | `video.c`     | from init to exit             |
 
 Timer B has one owner at a time, `stdl_timerb_owner`, and the borders,

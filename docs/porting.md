@@ -140,6 +140,15 @@ program moved off them changes its include path to this shim's.
   `STDL_GetMachineInfo()->is_tt`; elsewhere the call only records. It
   is bit 6 of the YM's port A, set for off; Hatari has no speaker, so
   only a real TT can say whether the sound stops.
+* **Text printed while a mode is set**: TOS draws it into a page of
+  the screen, where it stays until the program draws over it, on that
+  page alone, so it flickers. A program that prints as it goes (a
+  port's `printf` everywhere) calls `STDL_UseConsole(0)`, before the
+  mode set or at any time after: from the mode set the console drops
+  what it is sent, and `STDL_Quit`, an exit or abort() gives it back,
+  so an error printed after the screen has gone is on the desktop.
+  Hatari's `--conout 2` still catches every line, so a test that waits
+  for one in the log keeps working; on the machine the text is gone.
 * **The banner**: a program's first `STDL_Init` writes one line to the
   console, as TOS has the screen before any mode is set:
   `STDL v1.30.0 | neilrackett.com/atarist`. `STDL_UseBanner(0)` before

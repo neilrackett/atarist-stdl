@@ -336,7 +336,15 @@ builds by them; take a frame budget from a real machine.
   every refill.
 - **`SDL_Log` goes to a file or nowhere** (`STDL_SDL2_HINT_LOGFILE`),
   never the console: on a TT a console write makes the next flip copy
-  the whole page, text and all.
+  the whole page, text and all. A port whose code `printf`s as it goes
+  calls `STDL_UseConsole(0)` (`stdl_video.h`) before
+  `SDL_CreateWindow`: the console drops what it is sent while the
+  screen is up, and `SDL_Quit` or any exit gives it back. The window's
+  margin is the add-on's, not the core's, so the core's move of the
+  cursor below a centred screen's margin does nothing for it, and the
+  compare leaves text wherever the picture does not change: without
+  the call, a port's lines stayed on one page of three. Hatari's
+  `--conout 2` still catches every line.
 - STDL itself stays usable beside the add-on (its input, voices and
   clock): `SDL_Init` calls `STDL_Init`, which does nothing if the
   program called it first, and `SDL_Quit` is `STDL_Quit`.

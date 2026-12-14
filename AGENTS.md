@@ -917,6 +917,42 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
   console writes the program's own page, as an ST's does, so it has no
   hook. `tests/hatari/conchk.c` (CONCHK, CONCOL with the colour) prints
   in the middle of play and times the present.
+- **The console off the screen is a call, not a default**
+  (`STDL_UseConsole`, `src/console.c`, December 2026). The SDL2 add-on
+  centres a window inside its 240-row screen itself, so for the core
+  the screen has no margin: the cursor's move below one never happens,
+  and the add-on's compare converts only groups that changed, so text
+  TOS drew stayed wherever the picture was still. One port prints at
+  every level load: in Hatari, on a TT, its lines were in the band above
+  its picture in 179 of the 370 frames of a timedemo, and in none with
+  the call. What it rests on:
+  - **Two routines that only return** (`moveq #-1,d0`, a character
+    sent), one for each vector, put in at the end of every mode set that
+    worked (`stdl_console_set`, the one call video.c makes) or at once
+    when a mode is up. On a TT they go over the responsive screen's own,
+    whose flag is then never set, so no whole-page present either.
+  - **Given back through `stdl_shutdown_console`**, which the terminate
+    path runs: the vectors as found and the shutdown that was there,
+    which on a TT then puts TOS's back. A program's own hook on those
+    vectors would have no terminate path on an ST or a Falcon, where
+    the core hooks nothing, and abort() would leave them aiming into
+    freed memory.
+  - **Hatari still catches the text.** Its `--conout` compares the PC
+    with what CON:'s vector names, before that routine runs, so a test
+    waiting for a marker in the log is unaffected: one port's captured
+    lines were the same with and without the call. Two routines, not
+    one, so that a raw console write is not taken for CON:'s.
+  - **Not the default**: a program that shows its own text through the
+    console (CONCHK does) would lose it.
+  - **Tests.** `test_console` plays video.c and a TT's responsive screen
+    over an array of vectors: nine breakages each failed it, two at
+    first by hanging in a shutdown chained onto itself, which it now
+    catches before any exit calls one. CONQUIET (`tests/hatari/conquiet.c`)
+    counts the console page's lit bytes around lines printed with the
+    console off, on and off again, and checks the vectors after
+    `STDL_Quit` and after abort() in a child: it passed on Hatari's ST,
+    STE, TT and Falcon on VGA and RGB (EmuTOS 1.4), each line printed
+    while off in the capture.
 - **A bank's 256-colour art is an option of its own**
   (`STDL_RESPONSIVE_BANKS`, `src/asset8.c`, `docs/format.md` 6.1).
   Reached through the 8-plane table it was in every program asking for

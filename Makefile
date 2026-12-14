@@ -50,7 +50,7 @@ LIBSRCS = src/video.c src/surface.c src/draw.c src/blit.c \
           src/hz38400.c src/rowcopy.c src/planes8row.c src/overlap.c \
           src/overlap4.c src/overlap8.c src/banner.c src/blitrects.c \
           src/spriteshape.c src/fontex.c src/samplepos.c src/pattern.c \
-          src/module.c
+          src/module.c src/console.c
 # Objects live under obj/, mirroring each source's own path. Sources
 # now come from two places, this repo and the xpad submodule, and
 # building beside the source would drop .o files inside lib/xpad. The

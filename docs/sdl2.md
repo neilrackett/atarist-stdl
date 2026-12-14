@@ -216,7 +216,11 @@ All of these come from the machine:
   TOS makes the program's own when it is started from the desktop.
 - **The log goes to a file or nowhere,** never to the console. On a TT
   a console write makes the next flip copy the whole page, and the
-  text stays in the picture.
+  text stays in the picture. A program whose own code prints as it
+  goes calls `STDL_UseConsole(0)` (`stdl_video.h`) before
+  `SDL_CreateWindow`: while the screen is up the console drops what it
+  is sent, and `SDL_Quit` or any exit gives it back. Hatari's
+  `--conout 2` still catches every line.
 - **Audio is one output device on STDL's ring** (`stdl_audio.h`): the
   DMA sound at the nearest of its rates (6258, 12517, 25033 or
   50066Hz; a Falcon has no 6258), resampled from the program's and

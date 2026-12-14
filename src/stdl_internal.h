@@ -361,6 +361,16 @@ extern void (*stdl_shutdown_music)(void);
 extern void (*stdl_shutdown_vbl)(void);
 extern void (*stdl_shutdown_console)(void);
 extern void (*stdl_shutdown_overscan)(void);
+/* TOS's console off the screen (STDL_UseConsole, console.c): video.c
+ * calls this at the end of each mode set that worked, where the
+ * program asked. On the host the vectors are an array, and the
+ * routines two numbers no TOS has */
+extern void (*stdl_console_set)(void);
+#ifndef __m68k__
+extern uint32_t stdl_host_xconout[8];
+#define STDL_HOST_CON_DROP2 0xC0DE0002UL
+#define STDL_HOST_CON_DROP5 0xC0DE0005UL
+#endif
 /* a Falcon's sound crossbar, put back as the program found it (audio.c
  * routes the DMA to the DAC on its first start): registers and the
  * XBIOS only, as the others */

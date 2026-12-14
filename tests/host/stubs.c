@@ -94,6 +94,9 @@ void (*stdl_shutdown_audio)(void);
 void (*stdl_shutdown_music)(void);
 void (*stdl_shutdown_vbl)(void);
 void (*stdl_shutdown_hwscroll)(void);
+/* the console's (console.c, test_console.c) */
+void (*stdl_shutdown_console)(void);
+void (*stdl_console_set)(void);
 
 /* video.c is the real STDL_Init and takes supervisor mode; on the
  * host there is nothing to claim, so record the state the modules

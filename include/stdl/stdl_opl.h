@@ -40,10 +40,14 @@
  *    rate.
  *  - Voices opened or closed while it plays move it between the two,
  *    and the music carries on.
+ *  - With a mixer of the program's own (STDL_OplOwnMix), as mono signed
+ *    bytes at its rate, which it reads with STDL_OplRead and mixes into
+ *    what it plays: a ring of its own on STDL_PlaySampleLoop, say.
  *
  * The YM cover plays where there is no cookie, or where the DMA is
- * STDL_OpenAudio's or STDL_PlaySample's (open those first and the
- * cover plays; open them after and they fail, the DMA in use).
+ * STDL_OpenAudio's or STDL_PlaySample's and the program has no mixer of
+ * its own (open those first and the cover plays; open them after and
+ * they fail, the DMA in use).
  */
 
 #ifndef STDL_OPL_H
@@ -81,6 +85,22 @@ int STDL_OplIsFM(void);
  * 4.5% of an 8MHz STE. Used from the next STDL_OplReset, or the next
  * move. Returns the previous; a negative hz only asks. */
 int STDL_OplRate(int hz);
+
+/* For a program that mixes its own sound (a ring it fills, played by
+ * STDL_PlaySampleLoop): the real OPL as mono signed bytes at hz, which
+ * it reads with STDL_OplRead. 2410-25033Hz; the cookie must play it at
+ * hz exactly, or the cover plays. Used from the next STDL_OplReset; 0,
+ * the default, leaves it to the voices or the DMA. Returns the
+ * previous; a negative hz only asks. */
+int STDL_OplOwnMix(int hz);
+
+/* The real OPL's next frames for STDL_OplOwnMix's mixer, into dst;
+ * returns how many were the music's, the rest silence. Call it for
+ * every frame played, muted or not: the music waits for the reads.
+ * Not scaled by STDL_OplVolume. Fills dst with silence and returns 0
+ * where the writes do not reach a real OPL's own mix. From the main
+ * line or an interrupt: a VBL routine, say. */
+long STDL_OplRead(void *dst, long frames);
 
 /* The real OPL's volume in the voices, 0-64 as a voice's: 64, the
  * default, is as loud as a voice at full volume. Returns the previous;

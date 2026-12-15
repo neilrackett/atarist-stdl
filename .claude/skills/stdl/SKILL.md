@@ -1503,11 +1503,17 @@ first.
   `STDL_OplRate(hz)` (6258, 12517 or 25033; 12517 by default, about 3%
   of an 8MHz STE).
   Voices opened or closed while it plays move it between the two and
-  the music carries on. Call `STDL_OplDelay(us)` once a replay tick
+  the music carries on. A program with a mixer of its own (a ring on
+  `STDL_PlaySampleLoop` it fills from a VBL, say) calls
+  `STDL_OplOwnMix(hz)` before `STDL_OplReset` and then
+  `STDL_OplRead(dst, frames)` for every frame it plays: mono signed
+  bytes at its rate (2410-25033), unscaled, for it to add its own
+  sounds to. Read while muted too: the music waits for the reads.
+  Call `STDL_OplDelay(us)` once a replay tick
   (an IMF player at 560Hz: 1786) so writes run in a burst from a VBL
   keep their spacing; the cover ignores it. `STDL_OplIsFM()` says
   which one plays. With `STDL_OpenAudio` or `STDL_PlaySample` holding
-  the DMA the cover plays. Send the instrument registers too: the
+  the DMA, and no `STDL_OplOwnMix`, the cover plays. Send the instrument registers too: the
   cover drops them, but a real OPL is silent without them.
 - The banner: a program's first `STDL_Init` writes one line to the
   console before any mode is set, `STDL v1.30.0 |

@@ -15,8 +15,9 @@
  * it, the exit closing it; the mix output at the voices' rate while
  * they are open, its read handed to the mixer; the voices opening and
  * closing moving it between the two without closing it; the volume;
- * and the cover kept where the cookie is too old, has no OPL, has no
- * DMA to play through, or the DMA is a sample's.
+ * a program's own mixer, read through STDL_OplRead whoever has the
+ * DMA; and the cover kept where the cookie is too old, has no OPL, has
+ * no DMA to play through, or the DMA is a sample's.
  */
 #include <stdio.h>
 #include <string.h>
@@ -334,6 +335,47 @@ int main(void)
     STDL_OplReset();
     CHECK(ncalls == 0 && STDL_OplIsFM() == 0, "a sample owns the DMA");
     stdl.dma_owner = STDL_DMA_FREE;
+
+    /* the program's own mixer, the DMA a sample's: the mix at its rate,
+     * read through STDL_OplRead, and the voices leave it alone */
+    stdl.dma_owner = STDL_DMA_SAMPLE;
+    CHECK(STDL_OplOwnMix(12517) == 0, "own mix was set");
+    ncalls = 0;
+    STDL_OplReset();
+    CHECK(ncalls == 1 && calls[0][0] == 'O' && calls[0][1] == 4
+          && calls[0][2] == 12517, "own mix not opened at 12517");
+    CHECK(STDL_OplIsFM() && stdl_opl_mix == NULL
+          && stdl.dma_owner == STDL_DMA_SAMPLE, "own mix took the DMA");
+    {
+        int8_t buf[64];
+
+        CHECK(STDL_OplRead(buf, 64) == 64, "own read");
+    }
+    ncalls = 0;
+    stdl_opl_move(1);
+    stdl_voice_hz = 6258;
+    stdl_opl_move(0);
+    CHECK(ncalls == 0 && STDL_OplIsFM(), "own mix moved by the voices");
+    stdl_voice_hz = 0;
+    STDL_OplWrite(0xBD, 0x20);
+    CHECK(ncalls == 1 && calls[0][0] == 'W', "own mix write");
+    ncalls = 0;
+    stdl_shutdown_opl();
+    {
+        int8_t buf[4] = { 1, 2, 3, 4 };
+
+        CHECK(STDL_OplRead(buf, 4) == 0 && buf[0] == 0 && buf[3] == 0,
+              "a read with no OPL is not silence");
+    }
+    /* at a rate the cookie will not play: the cover */
+    open_result = 25033;
+    STDL_OplReset();
+    CHECK(!STDL_OplIsFM(), "own mix at the wrong rate kept");
+    open_result = 0;
+    CHECK(STDL_OplOwnMix(0) == 12517 && STDL_OplOwnMix(-1) == 0,
+          "own mix rate");
+    stdl.dma_owner = STDL_DMA_FREE;
+    ncalls = 0;
 
     /* the emulator's version 1, and an OPL-less one: the cover */
     api.version = 1;

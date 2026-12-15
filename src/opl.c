@@ -34,6 +34,10 @@
  * The voices opening or closing moves the music between the two
  * (stdl_opl_move): opened again on the other output, the cookie carries
  * the music on, chip and all.
+ *
+ * A program with a mixer of its own (STDL_OplOwnMix) gets the mix output
+ * at its rate instead, wherever the DMA is, and reads it itself
+ * (STDL_OplRead); the voices opening or closing leave it there.
  */
 
 #include <string.h>
@@ -83,6 +87,11 @@ static const sbla_api *sbla;
 /* the DMA's rate without the voices (STDL_OplRate) */
 static int dma_hz = 12517;
 
+/* the program's own mixer's rate (STDL_OplOwnMix), 0 for STDL's routes;
+ * own: the open device plays into it */
+static int own_hz;
+static uint8_t own;
+
 /* An SBLA with an OPL: the emulator BLASTER.PRG has the cookie too,
  * without one. */
 static int sbla_has_opl(uint32_t id, const sbla_api *api)
@@ -122,6 +131,7 @@ static void sbla_close(void)
         stdl_opl_mix = NULL;            /* the mixer stops reading   */
         sbla->close();
         sbla = NULL;
+        own = 0;
         if (stdl.dma_owner == STDL_DMA_OPL) {
             stdl.dma_owner = STDL_DMA_FREE;
         }
@@ -130,12 +140,20 @@ static void sbla_close(void)
     }
 }
 
-/* The cookie's OPL where it fits: into the voices while they are open,
- * at their rate, or on the DMA if it is free. Open already, it moves
- * there and the music carries on. 0 where it does not fit. */
+/* The cookie's OPL where it fits: into the program's own mixer if it
+ * asked, into the voices while they are open, at their rate, or on the
+ * DMA if it is free. Open already, it moves there and the music carries
+ * on. 0 where it does not fit. */
 static int sbla_route(const sbla_api *api)
 {
-    if (stdl_voice_hz != 0) {
+    if (own_hz != 0) {
+        if (api->open_as(SBLA_OUT_MIX, own_hz) != own_hz) {
+            api->close();               /* not the program's rate    */
+            return 0;
+        }
+        stdl_opl_mix = NULL;
+        own = 1;
+    } else if (stdl_voice_hz != 0) {
         if (api->open_as(SBLA_OUT_MIX, stdl_voice_hz) != stdl_voice_hz) {
             api->close();               /* not the voices' rate      */
             return 0;
@@ -157,6 +175,9 @@ static int sbla_route(const sbla_api *api)
  * theirs), then the music goes wherever now fits. */
 static void opl_move(int before)
 {
+    if (own) {
+        return;                         /* the program's, not moved  */
+    }
     if (before) {
         if (stdl.dma_owner == STDL_DMA_OPL) {
             stdl.dma_owner = STDL_DMA_FREE;
@@ -375,4 +396,23 @@ int STDL_OplVolume(int vol)
         stdl_opl_vol = (uint8_t)(vol > 64 ? 64 : vol);
     }
     return old;
+}
+
+int STDL_OplOwnMix(int hz)
+{
+    int old = own_hz;
+
+    if (hz >= 0) {
+        own_hz = hz;
+    }
+    return old;
+}
+
+long STDL_OplRead(void *dst, long frames)
+{
+    if (!own) {
+        memset(dst, 0, (size_t)frames);
+        return 0;
+    }
+    return sbla->read(dst, frames);
 }

@@ -1491,9 +1491,9 @@ first.
   keys tone slots 0-8 for you; `STDL_OplReset` at start and end, from
   the main line, which opens the device for you.
   `examples/opldemo.c`.
-  With MD/SideBlaster (a Multi-device cartridge that publishes a real
-  OPL3 as the `SBLA` cookie), `STDL_OplReset` opens that
-  instead and every write goes to it as it is: the game's FM music,
+  With MD/SideBlaster (formerly MD/Sidepad, a Multi-device cartridge
+  that publishes a real OPL3 as the `SBLA` cookie), `STDL_OplReset`
+  opens that instead and every write goes to it as it is: the game's FM music,
   instruments and drums included, with the tone slots and the YM left
   free. With the voices open (`STDL_OpenVoices`, SDL_mixer's chunks)
   it is mixed into them as one more voice, at their rate and
@@ -2031,6 +2031,19 @@ What a program written against an older STDL changes to build against
 a newer one, newest release first. A release that changes a call
 already released says so here, with what a caller changes; the build
 finds every old use.
+
+### v1.42.0: MD/SideBlaster's OPL3 as FM
+
+New, with nothing to change: `STDL_OplDelay`, `STDL_OplIsFM`,
+`STDL_OplRate`, `STDL_OplVolume`, `STDL_OplOwnMix` and `STDL_OplRead`
+(`<stdl/stdl_opl.h>`). Where MD/SideBlaster's `SBLA` cookie offers its
+OPL3, `STDL_OplReset` now opens that, and the same `STDL_OplWrite`
+calls play as FM, drums and all, mixed into the voices when they are
+open and on the DMA alone otherwise; the YM cover still plays
+everywhere else. A program that wrote only the note registers, as the
+cover needs, should write the instrument registers too, or the real
+chip is silent. Call `STDL_OplDelay` once a replay tick to keep the
+writes' spacing.
 
 ### v1.41.0: the console off the screen
 

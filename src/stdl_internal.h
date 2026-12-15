@@ -375,6 +375,9 @@ extern uint32_t stdl_host_xconout[8];
  * routes the DMA to the DAC on its first start): registers and the
  * XBIOS only, as the others */
 extern void (*stdl_shutdown_route)(void);
+/* an OPL device found through the SBLA cookie (opl.c), closed so its
+ * DMA stops: its calls touch only RAM and the chip, as these must */
+extern void (*stdl_shutdown_opl)(void);
 
 /* Sync rate. Bit 1 of $FFFF820A: 2 = 50Hz, 0 = 60Hz (bit 0 is the
  * mono rate and is not ours to touch in low resolution).
@@ -1757,6 +1760,23 @@ static __inline__ uint32_t stdl_le32(const uint8_t *p)
 #define STDL_DMA_RING   1   /* STDL_OpenAudio                        */
 #define STDL_DMA_SAMPLE 2   /* STDL_PlaySample / STDL_PlaySampleLoop */
 #define STDL_DMA_VOICES 3   /* STDL_OpenVoices                       */
+#define STDL_DMA_OPL    4   /* STDL_OplReset, through an SBLA cookie */
+
+/* Where the OPL (opl.c) and the voices (voice.c) meet, defined in
+ * video.c so neither links the other in: a port using one pays for
+ * that one only.
+ *  - stdl_voice_hz: the voices' rate while they are open, else 0.
+ *  - stdl_opl_mix: while the OPL plays into the voices (SBLA's mix
+ *    output), its read, which the mixer calls for every block; NULL
+ *    otherwise. stdl_opl_vol is its volume, 0-64, as a voice's.
+ *  - stdl_opl_move: set while an SBLA OPL is in use. STDL_OpenVoices
+ *    calls it with 1 before it takes the DMA and with 0 once done,
+ *    STDL_CloseVoices with 0, and the OPL moves between the DMA and the
+ *    mix. From the main line only. */
+extern uint16_t stdl_voice_hz;
+extern long (*stdl_opl_mix)(void *dst, long frames);
+extern uint8_t stdl_opl_vol;
+extern void (*stdl_opl_move)(int before);
 
 /* shared DMA plumbing (audio.c): rate table and nearest-rate pick,
  * program+start (stops first; registers latch at start), stop, and

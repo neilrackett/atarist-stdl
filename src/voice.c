@@ -169,6 +169,7 @@ static void voice_shutdown(void)
     /* terminate-vector context: hardware and vectors only */
     stdl_dma_stop();
     vc.open = 0;
+    stdl_voice_hz = 0;
     stdl.dma_owner = STDL_DMA_FREE;
 }
 
@@ -578,14 +579,46 @@ void voice_skip(voice_t *v)
     voice_mix(v, MIX_BADD, NULL, 1, 1);
 }
 
+/*
+ * The OPL's music, while it plays into the voices (opl.c, stdl_opl_mix):
+ * each block, the next BLOCK_FRAMES of it are read into opl_buf and
+ * mixed as one more voice, at stdl_opl_vol, stepping a frame at a time.
+ * Read even at volume 0, since the reads are what keep the music going.
+ * A word array, so the buffer is even and the read can copy longs.
+ */
+static int16_t opl_words[BLOCK_FRAMES / 2];
+static voice_t opl_voice;
+
+static int opl_block(void)
+{
+    voice_t *const v = &opl_voice;
+
+    if (stdl_opl_mix == NULL) {
+        return 0;
+    }
+    (void)stdl_opl_mix(opl_words, BLOCK_FRAMES);
+    if (stdl_opl_vol == 0) {
+        return 0;
+    }
+    v->data = (const int8_t *)opl_words;
+    v->pos = 0;
+    v->end = (uint32_t)BLOCK_FRAMES << 16;
+    v->loopsize = 0;
+    v->step = 0x10000UL;
+    v->vt = VT_ROW(stdl_opl_vol);
+    v->active = 1;
+    return 1;
+}
+
 /* mix one quarter of the ring; returns 0 if it wrote pure silence with
  * no voice playing, which is what the deferred stop in the tick below
- * waits for */
+ * waits for. The OPL's music counts as playing. */
 static int mix_block(int8_t *dst)
 {
     int active = 0, mode;
     uint8_t heard = 0;              /* a bit for each voice to mix */
     uint32_t rows = 0;
+    const int opl = opl_block();
     int i, n;
 
     for (i = 0; i < STDL_VOICES; i++) {
@@ -605,13 +638,20 @@ static int mix_block(int8_t *dst)
             voice_skip(v);
         }
     }
-    if (heard == 0) {
+    if (heard == 0 && !opl) {
         memset(dst, 0, BLOCK_FRAMES);
         return active;
+    }
+    if (opl) {
+        rows += (uint32_t)(opl_voice.vt - vc.voltab);
     }
     if (rows <= VT_OFFSET(128) && !(stdl_voice_test & STDL_VT_WORDS)) {
         /* no sum that can clip: straight into the ring (see above) */
         mode = MIX_BSTORE;
+        if (opl) {
+            voice_mix_b(&opl_voice, mode, dst);
+            mode = MIX_BADD;
+        }
         for (i = 0; i < STDL_VOICES; i++) {
             if (heard & (1 << i)) {
                 voice_mix_b(&vc.v[i], mode, dst);
@@ -621,6 +661,10 @@ static int mix_block(int8_t *dst)
         return 1;
     }
     mode = MIX_WSTORE;
+    if (opl) {
+        voice_mix_w(&opl_voice, mode);
+        mode = MIX_WADD;
+    }
     for (i = 0; i < STDL_VOICES; i++) {
         if (heard & (1 << i)) {
             voice_mix_w(&vc.v[i], mode);
@@ -747,7 +791,25 @@ static void voice_vbl(void)
     }
 }
 
+static int open_voices(int freq);
+
+/* The OPL, if it is on the DMA, steps aside first, and once the voices
+ * are open (or not) it plays into them (or goes back): opl.c. */
 int STDL_OpenVoices(int freq)
+{
+    int r;
+
+    if (stdl_opl_move != NULL) {
+        stdl_opl_move(1);
+    }
+    r = open_voices(freq);
+    if (stdl_opl_move != NULL) {
+        stdl_opl_move(0);
+    }
+    return r;
+}
+
+static int open_voices(int freq)
 {
     int level, s;
 
@@ -871,6 +933,7 @@ int STDL_OpenVoices(int freq)
     vc.fresh = 1;               /* so the first chase is not "late" */
     stdl_voice_late = 0;
     vc.open = 1;
+    stdl_voice_hz = (uint16_t)vc.dma_freq;
     stdl.dma_owner = STDL_DMA_VOICES;
     stdl_shutdown_audio = voice_shutdown;
     stdl_dma_start(vc.ring, vc.ring_frames, vc.dma_mode, 1);
@@ -890,6 +953,10 @@ void STDL_CloseVoices(void)
     stdl_stram_free(vc.ring_alloc);
     free(vc.voltab);
     memset(&vc, 0, sizeof(vc));
+    stdl_voice_hz = 0;
+    if (stdl_opl_move != NULL) {
+        stdl_opl_move(0);           /* the DMA is free for it again */
+    }
 }
 
 int STDL_VoicesOpen(void)

@@ -89,7 +89,9 @@ it calls.
   seekable and readable for meters; YM effects and live notes; and on an STE,
   DMA samples, four mixed sample voices (`STDL_Voice`, which the
   SDL_mixer shim plays its chunks on), and ProTracker modules played
-  on them (`STDL_Module`).
+  on them (`STDL_Module`). AdLib music as YM notes, or as FM through
+  MD/SideBlaster's OPL3 where it is fitted, mixed with the voices
+  (`STDL_OplWrite`).
 - **Input**: keyboard, mouse and joystick through SDL's own API. Modern
   controllers work through [Xpad](https://github.com/neilrackett/atarist-xpad)
   (a SidecarTridge running MD/Sidepad, for example) with analogue axes,

@@ -1491,6 +1491,30 @@ first.
   keys tone slots 0-8 for you; `STDL_OplReset` at start and end, from
   the main line, which opens the device for you.
   `examples/opldemo.c`.
+  With MD/SideBlaster (a Multi-device cartridge that publishes a real
+  OPL3 as the `SBLA` cookie), `STDL_OplReset` opens that
+  instead and every write goes to it as it is: the game's FM music,
+  instruments and drums included, with the tone slots and the YM left
+  free. With the voices open (`STDL_OpenVoices`, SDL_mixer's chunks)
+  it is mixed into them as one more voice, at their rate and
+  `STDL_OplVolume(0-64)`'s volume (64, a full voice, by default;
+  `Mix_VolumeMusic` sets it too), so music and effects share the DMA.
+  Without them it takes the DMA alone at the DMA rate nearest
+  `STDL_OplRate(hz)` (6258, 12517 or 25033; 12517 by default, about 3%
+  of an 8MHz STE).
+  Voices opened or closed while it plays move it between the two and
+  the music carries on. A program with a mixer of its own (a ring on
+  `STDL_PlaySampleLoop` it fills from a VBL, say) calls
+  `STDL_OplOwnMix(hz)` before `STDL_OplReset` and then
+  `STDL_OplRead(dst, frames)` for every frame it plays: mono signed
+  bytes at its rate (2410-25033), unscaled, for it to add its own
+  sounds to. Read while muted too: the music waits for the reads.
+  Call `STDL_OplDelay(us)` once a replay tick
+  (an IMF player at 560Hz: 1786) so writes run in a burst from a VBL
+  keep their spacing; the cover ignores it. `STDL_OplIsFM()` says
+  which one plays. With `STDL_OpenAudio` or `STDL_PlaySample` holding
+  the DMA, and no `STDL_OplOwnMix`, the cover plays. Send the instrument registers too: the
+  cover drops them, but a real OPL is silent without them.
 - The banner: a program's first `STDL_Init` writes one line to the
   console before any mode is set, `STDL v1.30.0 |
   neilrackett.com/atarist`, the version the release tag the library

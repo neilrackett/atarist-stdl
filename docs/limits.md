@@ -173,7 +173,12 @@ stop trying and redesign instead.
   no envelopes, no noise, no per-slot priority yet.
 * `STDL_OplWrite` follows only the OPL2 note registers (F-number,
   block, key-on) and the carrier total level; timbre, rhythm mode
-  and the noise generator are ignored, so drums are silent.
+  and the noise generator are ignored, so drums are silent. Not with
+  MD/SideBlaster's OPL3, which plays all of it, but only through the
+  DMA, alone or mixed with the voices: its YM outputs are not used, as
+  the YM stays STDL's. With `STDL_OpenAudio` or `STDL_PlaySample`
+  holding the DMA, the cover plays. The FM music is heard about 0.2s
+  after its writes; a game's effects are not delayed.
 * The surface origin applies to blits and rect fills only; draw
   primitives (lines, circles, polygons, PutPixel) ignore it.
 * All draw primitives maintain surface masks (fills, spans,

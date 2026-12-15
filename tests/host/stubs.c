@@ -91,6 +91,11 @@ unsigned stdl_host_ym_at(unsigned sel)
 }
 
 void (*stdl_shutdown_audio)(void);
+void (*stdl_shutdown_opl)(void);
+uint16_t stdl_voice_hz;
+long (*stdl_opl_mix)(void *dst, long frames);
+uint8_t stdl_opl_vol = 64;
+void (*stdl_opl_move)(int before);
 void (*stdl_shutdown_music)(void);
 void (*stdl_shutdown_vbl)(void);
 void (*stdl_shutdown_hwscroll)(void);

@@ -20,6 +20,24 @@
  * YM's 1.5dB figure belongs to its 32-step envelope table, which
  * this does not use - reading it as the step here would halve the
  * dynamic range.)
+ *
+ * Where the machine has a real OPL to hand, none of that runs: an
+ * SBLA cookie (MD/SideBlaster, a Multi-device cartridge whose RP2040
+ * plays an OPL3) takes every write as it is. STDL_OplReset opens it:
+ * mixed into the voices as one more, at their rate, while they are
+ * open (its mix output, read by voice.c's mixer), and otherwise through
+ * the sound DMA at STDL_OplRate's rate, if the DMA is free. Its YM
+ * outputs are not used: the YM stays STDL's, for the tone device and
+ * the effects. Without a cookie, or with the DMA STDL's ring's or a
+ * sample's, it is the cover.
+ *
+ * The voices opening or closing moves the music between the two
+ * (stdl_opl_move): opened again on the other output, the cookie carries
+ * the music on, chip and all.
+ *
+ * A program with a mixer of its own (STDL_OplOwnMix) gets the mix output
+ * at its rate instead, wherever the DMA is, and reads it itself
+ * (STDL_OplRead); the voices opening or closing leave it there.
  */
 
 #include <string.h>
@@ -34,6 +52,140 @@
 #define REG_LEVEL   0x40
 #define REG_FNUM_LO 0xA0
 #define REG_FNUM_HI 0xB0
+
+/*
+ * What the SBLA cookie points at: the publisher's struct blaster_api
+ * (md-sidepad's target/atarist/blaster/src/blaster.h), whose layout is
+ * its ABI. Every argument is a long on the stack. Each entry point
+ * touches only RAM, so it may be called from an interrupt and from the
+ * terminate vector.
+ */
+#define SBLA_ID        0x53424C41UL    /* 'SBLA' */
+#define SBLA_FLAG_OPL2 2               /* adlibWrite reaches an OPL */
+#define SBLA_OUT_DMA   1               /* adlibOpenAs: the DMA      */
+#define SBLA_OUT_MIX   4               /* mono, read by our mixer   */
+
+typedef struct {
+    uint32_t magic;
+    uint16_t version;                  /* 2: the OPL's */
+    uint16_t backend;
+    uint32_t flags;
+    void (*write)(long reg, long val);
+    long (*status)(void);
+    void *stats, *log;
+    /* the rate; <0: not here. Open, the music moves and carries on */
+    long (*open_as)(long out, long hz);
+    void (*close)(void);
+    void (*delay)(long us);            /* later writes, us later */
+    long (*read)(void *dst, long frames);  /* the mix's next frames */
+    const void *levels;
+} sbla_api;
+
+/* the open device, or NULL for the YM cover */
+static const sbla_api *sbla;
+
+/* the DMA's rate without the voices (STDL_OplRate) */
+static int dma_hz = 12517;
+
+/* the program's own mixer's rate (STDL_OplOwnMix), 0 for STDL's routes;
+ * own: the open device plays into it */
+static int own_hz;
+static uint8_t own;
+
+/* An SBLA with an OPL: the emulator BLASTER.PRG has the cookie too,
+ * without one. */
+static int sbla_has_opl(uint32_t id, const sbla_api *api)
+{
+    return id == SBLA_ID && api->version >= 2
+           && (api->flags & SBLA_FLAG_OPL2);
+}
+
+#ifdef __m68k__
+#include <mint/osbind.h>
+
+/* The cookie's value, or 0: in supervisor mode through Supexec, safe
+ * from either mode, as xpad_find is. */
+static long sbla_seek(void)
+{
+    const uint32_t *jar = *(const uint32_t *const *)0x5A0UL;
+
+    for (; jar != NULL && jar[0] != 0; jar += 2) {
+        if (sbla_has_opl(jar[0], (const sbla_api *)jar[1])) {
+            return (long)jar[1];
+        }
+    }
+    return 0;
+}
+#define SBLA_FIND() ((const sbla_api *)Supexec(sbla_seek))
+#else
+const void *stdl_host_sbla;            /* the host suite's cookie */
+#define SBLA_FIND()                                                    \
+    (stdl_host_sbla != NULL                                            \
+     && sbla_has_opl(SBLA_ID, (const sbla_api *)stdl_host_sbla)        \
+     ? (const sbla_api *)stdl_host_sbla : NULL)
+#endif
+
+static void sbla_close(void)
+{
+    if (sbla != NULL) {
+        stdl_opl_mix = NULL;            /* the mixer stops reading   */
+        sbla->close();
+        sbla = NULL;
+        own = 0;
+        if (stdl.dma_owner == STDL_DMA_OPL) {
+            stdl.dma_owner = STDL_DMA_FREE;
+        }
+        stdl_shutdown_opl = NULL;
+        stdl_opl_move = NULL;
+    }
+}
+
+/* The cookie's OPL where it fits: into the program's own mixer if it
+ * asked, into the voices while they are open, at their rate, or on the
+ * DMA if it is free. Open already, it moves there and the music carries
+ * on. 0 where it does not fit. */
+static int sbla_route(const sbla_api *api)
+{
+    if (own_hz != 0) {
+        if (api->open_as(SBLA_OUT_MIX, own_hz) != own_hz) {
+            api->close();               /* not the program's rate    */
+            return 0;
+        }
+        stdl_opl_mix = NULL;
+        own = 1;
+    } else if (stdl_voice_hz != 0) {
+        if (api->open_as(SBLA_OUT_MIX, stdl_voice_hz) != stdl_voice_hz) {
+            api->close();               /* not the voices' rate      */
+            return 0;
+        }
+        stdl_opl_mix = api->read;
+    } else if ((stdl.dma_owner != STDL_DMA_FREE
+                && stdl.dma_owner != STDL_DMA_OPL)
+               || api->open_as(SBLA_OUT_DMA, dma_hz) < 0) {
+        return 0;                       /* not ours, or no DMA here  */
+    } else {
+        stdl_opl_mix = NULL;
+        stdl.dma_owner = STDL_DMA_OPL;
+    }
+    return 1;
+}
+
+/* The voices are about to take the DMA (before), or have opened or
+ * closed: the DMA is theirs to take (the cookie stops its own DMA, not
+ * theirs), then the music goes wherever now fits. */
+static void opl_move(int before)
+{
+    if (own) {
+        return;                         /* the program's, not moved  */
+    }
+    if (before) {
+        if (stdl.dma_owner == STDL_DMA_OPL) {
+            stdl.dma_owner = STDL_DMA_FREE;
+        }
+    } else if (!sbla_route(sbla)) {
+        sbla_close();
+    }
+}
 
 /* The register state, per channel: what the chip would hold. Whether
  * a channel is sounding is not kept here but asked of the tone device
@@ -138,6 +290,10 @@ static int in_sync(int ch)
 
 void STDL_OplWrite(uint8_t reg, uint8_t val)
 {
+    if (sbla != NULL) {
+        sbla->write(reg, val);
+        return;
+    }
     /*
      * A write that changes nothing is dropped, but only while the
      * tone device still agrees with this module about whether the
@@ -200,4 +356,63 @@ void STDL_OplReset(void)
     memset(fnum_lo, 0, sizeof(fnum_lo));
     memset(fnum_hi, 0, sizeof(fnum_hi));
     memset(level, 0, sizeof(level));
+    /* a real OPL is reset by opening it afresh: closing resets it */
+    sbla_close();
+    sbla = SBLA_FIND();
+    if (sbla != NULL && !sbla_route(sbla)) {
+        sbla = NULL;
+    }
+    stdl_shutdown_opl = sbla != NULL ? sbla_close : NULL;
+    stdl_opl_move = sbla != NULL ? opl_move : NULL;
+}
+
+void STDL_OplDelay(uint32_t us)
+{
+    if (sbla != NULL) {
+        sbla->delay((long)us);
+    }
+}
+
+int STDL_OplIsFM(void)
+{
+    return sbla != NULL;
+}
+
+int STDL_OplRate(int hz)
+{
+    int old = dma_hz;
+
+    if (hz >= 0) {
+        dma_hz = hz;                    /* the cookie takes its nearest */
+    }
+    return old;
+}
+
+int STDL_OplVolume(int vol)
+{
+    int old = stdl_opl_vol;
+
+    if (vol >= 0) {
+        stdl_opl_vol = (uint8_t)(vol > 64 ? 64 : vol);
+    }
+    return old;
+}
+
+int STDL_OplOwnMix(int hz)
+{
+    int old = own_hz;
+
+    if (hz >= 0) {
+        own_hz = hz;
+    }
+    return old;
+}
+
+long STDL_OplRead(void *dst, long frames)
+{
+    if (!own) {
+        memset(dst, 0, (size_t)frames);
+        return 0;
+    }
+    return sbla->read(dst, frames);
 }

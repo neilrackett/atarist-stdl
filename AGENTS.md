@@ -643,6 +643,20 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
   prefix to write back over the lower colours each frame. It writes them
   with two movem: gcc's loop of moves took some 830 cycles a frame, and
   an open split cost a plain ST 1.7% with it, 1.2% now.
+- **STE hardware scrolling is a VBL prefix too** (src/hwscroll.c,
+  December 2026). Its queue slot was taken at the first scrolled frame,
+  after a port's sound service had queued its own at start-up, and that
+  service is long on some frames. Behind it the fetch had begun: a late
+  request came a frame late, and an early one's offsets waited for a
+  VBL that came in time, the picture meanwhile at its new base with the
+  old fine scroll. The port worked around it by queuing its service
+  again behind the scroll's slot. HWLATCH's third and fourth passes put
+  the window behind a callback that spins until the fetch has begun,
+  and check HSCROLL as well as the counter: from a slot, early requests
+  landed whole 63 times in 1,000 and late ones never; from the prefix,
+  1,000 of each, on an STE under EmuTOS and a Mega STE under TOS 2.06.
+  Anything else that has to happen before the picture's first line
+  wants the same: a queue slot runs after whatever was queued first.
 - **A mouse nobody reads still costs a border.** Moving a mouse with
   the bottom border open flickers it on a real Mega STE and the
   missed-window count climbs while the movement lasts; disabling

@@ -98,7 +98,8 @@ interrupt, and each is put back by `release_hardware()`:
 | ------------------------------------------- | ---------------------------------------- | ------------- | ----------------------------- |
 | The YM tick: music, tones, effects          | a TOS VBL queue slot                     | `ym.c`        | any of them is playing        |
 | `STDL_AddVBL` callbacks                     | VBL queue slots                          | `vbl.c`       | added                         |
-| ...including the voice mixer, palette staging, STE scrolling, the rasters' table restart | through `STDL_AddVBL`  | their modules | open                          |
+| ...including the voice mixer, palette staging, the rasters' table restart | through `STDL_AddVBL`  | their modules | open                          |
+| STE hardware scrolling                      | a prefix on the VBL (`$70`)              | `hwscroll.c`  | a scroll window is set        |
 | IKBD packets                                | `ikbdsys`, from `Kbdvbase()`             | `event.c`     | the keyboard is taken (with two joysticks, the IKBD reports the mouse port as one, `$12 $14`, until one again or exit) |
 | The borders                                 | Timers A and B; prefixes on the VBL (`$70`) and Timer C | `overscan.c`  | a border is open              |
 | Rasters                                     | Timer B; a prefix on Timer C             | `raster.c`    | rasters are open              |

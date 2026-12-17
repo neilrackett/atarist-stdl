@@ -1248,8 +1248,12 @@ first.
   begun: every request, however late in the frame, is on screen at
   the next VBL, base and offsets as a matched pair (measured with
   `tests/hatari/hwlatch.c`: late requests 0/100 on the next frame
-  before, 100/100 after). A VBL running late into the picture falls
-  back to base first, offsets a frame later, and
+  before, 100/100 after). That work is a prefix on the VBL vector,
+  ahead of TOS's VBL queue, so a long `STDL_AddVBL` callback cannot
+  make it late: behind one that ran into the picture, a queue slot of
+  its own had put late requests on screen 0 times in 1,000 and early
+  ones whole 63 times. Only a VBL interrupt held off into the picture
+  falls back to base first, offsets a frame later, and
   `STDL_ScrollWindowPending` says when a request has landed. This
   is the tile-engine model: keep a play field one tile larger than
   the screen in a page-flipped pair of buffers, move the window by

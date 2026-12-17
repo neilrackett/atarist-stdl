@@ -259,7 +259,9 @@ program moved off them changes its include path to this shim's.
   base, the video counter and both offsets together before the fetch
   begins - no frame shows a mismatched pair, and a request is on
   screen at the next VBL however late in the frame it was made (a
-  frame later only if that VBL runs late into the picture);
+  frame later only if the VBL interrupt itself is held off into the
+  picture: the work is a prefix on the VBL vector, ahead of every
+  `STDL_AddVBL` callback);
   `STDL_ScrollWindowPending` says when it has landed,
   for a page-flipping caller that must not draw into the page still
   being fetched. `STDL_HasHwScroll` is the test to make at init: on a

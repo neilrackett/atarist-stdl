@@ -61,9 +61,11 @@ int STDL_HasHwScroll(void);
  * writes the base, the video counter itself (writable on an STE) and
  * the two offsets together, before the fetch of the first line has
  * begun: every request, however late in the frame, is on screen at
- * the next VBL as a matched pair. If that VBL runs late into the
- * picture it falls back to the base first and the offsets at the VBL
- * whose counter shows it latched, a frame later.
+ * the next VBL as a matched pair. That work is a prefix on the VBL
+ * vector, ahead of TOS's handler and its queue, so a long VBL callback
+ * (STDL_AddVBL) cannot make it late. Only a VBL interrupt held off
+ * into the picture falls back to the base first and the offsets at
+ * the VBL whose counter shows it latched, a frame later.
  * STDL_ScrollWindowPending says whether the latest request has been
  * fully programmed yet, for a double-buffered caller that must not
  * draw into a page the Shifter is still fetching.

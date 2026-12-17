@@ -37,6 +37,15 @@
  * fetch already under way, where writing the counter would move the
  * picture mid-frame.
  *
+ * So the VBL's work runs from a prefix on the VBL vector, before
+ * TOS's handler and its queue, as split.c's restart does. From a
+ * queue slot it ran after every callback queued before it, and a
+ * game's sound service, queued at start-up, is long on some frames:
+ * behind it the fetch was under way, a late request came a frame
+ * later, and an early one's offsets waited for a VBL that came in
+ * time, the picture meanwhile at its new base with the old fine
+ * scroll (tests/hatari/hwlatch.c's third and fourth passes).
+ *
  * Its own translation unit, so a program that never scrolls does
  * not link it (there is no section garbage collection on this
  * toolchain: the linker's granularity is the object).
@@ -50,6 +59,7 @@
 #define VID_BASE_LO   (*(volatile uint8_t *)0xFFFF820DUL)
 #define VID_LINEWIDTH (*(volatile uint8_t *)0xFFFF820FUL)
 #define VID_HSCROLL   (*(volatile uint8_t *)0xFFFF8265UL)
+#define VEC_VBL       (*(volatile uint32_t *)0x70UL)
 #else
 /* host builds: the registers are plain bytes, so the sequencing
  * below can be exercised natively if a test ever wants to */
@@ -59,6 +69,7 @@ static volatile uint8_t host_vid[5];
 #define VID_BASE_LO   host_vid[2]
 #define VID_LINEWIDTH host_vid[3]
 #define VID_HSCROLL   host_vid[4]
+#define VEC_VBL       stdl_host_vec_vbl
 #endif
 
 /* the plain STE and the Mega STE: the TT and Falcon read as STE-class
@@ -80,6 +91,36 @@ static volatile uint8_t done_seq;
 static volatile uint32_t vbl_stamp;
 
 static int hws_installed;
+
+/* the VBL prefix: its switch, and the vector it chains to */
+volatile uint8_t stdl_hws_on;
+uint32_t stdl_hws_old70;
+void stdl_hws_vbl(void);
+/* the prefix stays in the vector's chain when someone hooked after
+ * it, switched off: a re-install must not hook again, or the saved
+ * vector would be the prefix itself and the first VBL would loop for
+ * ever (as split.c's) */
+static uint8_t vbl_hooked;
+
+#ifdef __m68k__
+void stdl_hws_prefix(void);
+__asm__(
+"    .text\n"
+"    .even\n"
+"    .globl " STDL_ASM_SYM(stdl_hws_prefix) "\n"
+STDL_ASM_SYM(stdl_hws_prefix) ":\n"
+"    tst.b  " STDL_ASM_SYM(stdl_hws_on) "\n"
+"    beq.s  1f\n"
+"    movem.l %d0-%d1/%a0-%a1,-(%sp)\n"
+"    jsr    " STDL_ASM_SYM(stdl_hws_vbl) "\n"
+"    movem.l (%sp)+,%d0-%d1/%a0-%a1\n"
+"1:  move.l " STDL_ASM_SYM(stdl_hws_old70) ",-(%sp)\n"
+"    rts\n"
+);
+#define PREFIX ((uint32_t)(uintptr_t)stdl_hws_prefix)
+#else
+#define PREFIX 0x24u                    /* a token the host can read */
+#endif
 
 static void write_base(uint32_t b)
 {
@@ -114,7 +155,7 @@ static void write_counter(uint32_t b)
  * request's offsets go in now and it is complete. Then, if a newer
  * request is waiting, its base is written for the next frame.
  */
-static void hws_vbl(void)
+void stdl_hws_vbl(void)
 {
     vbl_stamp = STDL_HZ200;
     /* done_seq first: once the armed request has landed its offsets
@@ -161,7 +202,14 @@ static void hws_vbl(void)
  * vector, where GEMDOS and the heap are off limits. */
 static void hws_release(void)
 {
-    STDL_RemoveVBL(hws_vbl);
+    uint16_t sr = stdl_int_off();
+
+    stdl_hws_on = 0;
+    if (VEC_VBL == PREFIX) {     /* unless someone hooked it after us */
+        VEC_VBL = stdl_hws_old70;
+        vbl_hooked = 0;
+    }
+    stdl_int_restore(sr);
     hws_installed = 0;
     VID_LINEWIDTH = 0;
     VID_HSCROLL = 0;
@@ -223,9 +271,14 @@ int STDL_SetScrollWindow(const void *base, int stride, int xfine)
         armed.seq = req.seq;
         done_seq = req.seq;
         vbl_stamp = STDL_HZ200;
-        if (STDL_AddVBL(hws_vbl) < 0) {
-            return -1;
+        sr = stdl_int_off();
+        if (!vbl_hooked) {
+            stdl_hws_old70 = VEC_VBL;
+            VEC_VBL = PREFIX;
+            vbl_hooked = 1;
         }
+        stdl_hws_on = 1;
+        stdl_int_restore(sr);
         hws_installed = 1;
         stdl_shutdown_hwscroll = hws_release;
     }

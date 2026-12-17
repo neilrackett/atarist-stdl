@@ -231,8 +231,9 @@ stop trying and redesign instead.
   a multiple of 8 from 160 to 670 bytes (LINEWIDTH is a byte of
   words), fine scrolling needs a stride of at least 168, and the
   base is word aligned. A request is on screen at the next VBL,
-  however late in the frame it was made (a frame later only if that
-  VBL itself runs late into the picture). Hardware scrolling
+  however late in the frame it was made (a frame later only if the
+  VBL interrupt itself is held off into the picture; a long VBL
+  callback cannot delay it). Hardware scrolling
   and an open overscan border both program the video base and do not
   arbitrate, so a program uses one or the other; `STDL_Flip` now
   composes with either, because the module that owns the base at the

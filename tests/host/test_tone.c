@@ -166,6 +166,30 @@ int main(void)
     CHECK(stdl_ym_owned == 0, "owned %02x", stdl_ym_owned);
 
     /*
+     * A key-on of a slot already keyed makes it the newest, so the
+     * oldest of the other two goes rather than it; and a key-off from
+     * the middle of the order leaves the rest in theirs, so the note
+     * displaced comes back.
+     */
+    STDL_ToneOn(0, 511, 12);
+    STDL_ToneOn(1, 401, 10);
+    STDL_ToneOn(2, 301, 8);
+    vbl_fn();
+    STDL_ToneOn(0, 512, 12);            /* again: now the newest  */
+    STDL_ToneOn(3, 201, 15);            /* displaces 1, not 0     */
+    vbl_fn();
+    CHECK(voice_of_period(512) >= 0 && voice_of_period(401) < 0
+          && voice_of_period(301) >= 0 && voice_of_period(201) >= 0,
+          "a second key-on should make slot 0 the newest");
+    STDL_ToneOff(2);                    /* from the middle        */
+    vbl_fn();
+    CHECK(voice_of_period(401) >= 0 && voice_of_period(512) >= 0
+          && voice_of_period(201) >= 0 && voice_of_period(301) < 0,
+          "slot 1 should come back when slot 2 goes");
+    STDL_ToneOff(-1);
+    vbl_fn();
+
+    /*
      * A note with no voice left to take must come back when an
      * effect hands one over, with no further slot call: the
      * hand-back has to wake the tick, or the note stays silent

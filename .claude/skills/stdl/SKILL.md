@@ -955,7 +955,12 @@ The recipe, because several steps are not obvious:
    type i/i/cycles e/e/cycles, ..., _name`). They carry each
    function's inclusive and exclusive cycles, and they are where
    `___mulsi3` and friends show up with their callers. In one demo's
-   saves the per-address section was empty. A call still running at
+   saves the per-address section was empty: Hatari takes in the
+   profile's data only when the emulator stops in its debugger. For
+   the per-address lines, start Hatari with `--parse` on a script
+   that turns the profiler on and saves it from a breakpoint
+   (`b ($4ba).l > N :once :trace :file save.ini`), as
+   tests/hatari/tonecost.c does. A call still running at
    the save is missing from the graph, so save between frames, not
    in the middle of a long one.
 5. Convert with the machine's clock - one run measured
@@ -1486,7 +1491,9 @@ first.
   such as IMF, a MIDI-note stream): `STDL_ToneOn(slot, period, vol)`
   / `STDL_ToneSet` / `STDL_ToneOff` on 16 slots; the device plays the
   three newest on the chip, above STDL_Music and below effects, and
-  costs nothing per frame while nothing changes. `examples/tonedemo.c`.
+  costs nothing per frame while nothing changes: about 1,400 cycles of
+  an 8MHz ST for a frame of bends, 3,500 for one that keys a note with
+  eight held (tests/hatari/tonecost.c). `examples/tonedemo.c`.
   Call `STDL_ToneOpen` once from the main line when the notes come
   from your own timer or VBL callback: the first key installs the
   sound service otherwise, and that must not happen inside an

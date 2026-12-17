@@ -11,11 +11,13 @@
  *
  * The service never touches YM registers 14/15 (the I/O ports TOS
  * uses for floppy select) and preserves the port-direction bits
- * whenever it writes the mixer. Each register write masks
- * interrupts between selecting the register and writing it: TOS's
- * Timer C plays Dosound sequences (the bell, a desk accessory's
- * sound) on the same chip, and outranks the VBL, so landing in
- * between would send the value to the register it selected.
+ * whenever it writes the mixer. No interrupt can come between
+ * selecting a register and writing it: stdl_ym_write does both in
+ * one instruction, and the mixer's read-modify-write is masked.
+ * TOS's Timer C plays Dosound sequences (the bell, a desk
+ * accessory's sound) on the same chip, and outranks the VBL, so
+ * landing in between would send the value to the register it
+ * selected.
  */
 
 #include "stdl_internal.h"
@@ -30,15 +32,6 @@ int (*stdl_ym_tone_hook)(int voice, int lost);
 static uint8_t mix_shadow = 0x3F;       /* all off                  */
 static int vbl_slot = -1;
 static int old_conterm = -1;
-
-void stdl_ym_write(int reg, int val)
-{
-    uint16_t sr = stdl_int_off();
-
-    STDL_YM_SELECT = (uint8_t)reg;
-    STDL_YM_DATA = (uint8_t)val;
-    stdl_int_restore(sr);
-}
 
 void stdl_ym_mix_update(uint8_t clr, uint8_t set)
 {

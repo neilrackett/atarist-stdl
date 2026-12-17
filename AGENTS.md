@@ -657,6 +657,33 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
   1,000 of each, on an STE under EmuTOS and a Mega STE under TOS 2.06.
   Anything else that has to happen before the picture's first line
   wants the same: a queue slot runs after whatever was queued first.
+- **The tone tick, measured** (src/tone.c, December 2026). One port
+  put `tone_tick` at about 2,400 cycles a VBL. TONECOST
+  (tests/hatari/tonecost.c) holds eight notes and, every VBL, keys one
+  and bends two, or (`-DBENDS`) only bends two of the three sounding,
+  an OPL stream's usual frame. Hatari's profiler on an 8MHz STE put
+  the tick at 9,400 and 3,200 cycles; four changes made it 3,500 and
+  1,400.
+  - The three newest slots were found by stamps over all sixteen and
+    an insertion sort, about 3,800 cycles a tick. The calls now keep
+    the keyed slots in a list linked both ways, and the tick takes the
+    first three. That costs the calls: a key-on is 650 cycles and a
+    key-off 480, against 440 and 300.
+  - A voice whose note was displaced was handed back and claimed
+    again, over 1,100 cycles to reach the registers it already held.
+    It now stays held when a chosen slot takes it.
+  - `stdl_ym_write` was a call that masked interrupts around two byte
+    writes, about 200 cycles a register. It is now inline, one
+    `move.l` to $FF8800, which no interrupt can split; the music
+    stream and the effects write through it too.
+  - `program_voice` ran in a loop, about 690 cycles a voice, most of
+    it the call and the voice's addresses worked out again. It is now
+    inline with a constant voice (`program_all`), its claim of a voice
+    out of line.
+  tone.o grew by 724 bytes; music.o, sfx.o and ym.o shrank by 212.
+  Hatari's capture of the YM's registers each VBL showed TONEMUS
+  (tones over music, an effect stealing one) running the same with
+  the old library and the new.
 - **A mouse nobody reads still costs a border.** Moving a mouse with
   the bottom border open flickers it on a real Mega STE and the
   missed-window count climbs while the movement lasts; disabling
@@ -2649,8 +2676,10 @@ sdl2` and the release never do.
   fails any other write. All r7
   writes must preserve the port-direction bits (go through
   `stdl_ym_mix_update`). Every register write goes through
-  `stdl_ym_write` or `stdl_ym_mix_update`, which mask interrupts
-  across the select and the write: TOS's Timer C plays Dosound
+  `stdl_ym_write`, which selects and writes in one `move.l` to
+  $FF8800, or `stdl_ym_mix_update`, which masks interrupts across
+  its read, select and write, so no interrupt comes between a select
+  and its write: TOS's Timer C plays Dosound
   sequences (the bell, an accessory's sound) on the same chip and
   outranks the VBL, so a write split by it lands in the wrong
   register. Effects/music share voices via `stdl_ym_owned`

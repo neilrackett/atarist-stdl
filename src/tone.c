@@ -6,8 +6,9 @@
  * STDL_Tone: live notes on the YM's three tone voices (see
  * stdl_tone.h).
  *
- * The program writes slot intent (period, volume, a recency stamp)
- * with interrupts masked and sets a dirty flag; the tick, run by
+ * The program writes slot intent (period, volume, and where the slot
+ * comes in the order of key-ons) with interrupts masked and sets a
+ * dirty flag; the tick, run by
  * the YM service between the music stream and the effects, returns
  * at once unless the flag is set and otherwise re-allocates: the
  * three newest keyed slots get the voices, keeping any voice whose
@@ -42,7 +43,6 @@ typedef struct {
     /* written by the program with interrupts masked */
     volatile uint16_t period;       /* 0 = not keyed             */
     volatile uint8_t  volume;
-    volatile uint32_t stamp;        /* recency of the last key-on */
 } slot_t;
 
 typedef struct {
@@ -57,7 +57,15 @@ static slot_t  slots[STDL_TONE_SLOTS];
 static voice_t voices[3];
 static volatile uint8_t dirty;      /* re-allocate               */
 static volatile uint8_t params;     /* same notes, new values    */
-static uint32_t stamp_clock;
+/* the keyed slots in the order of their key-ons, a list linked both
+ * ways so the calls put a slot at the front or take it out in the
+ * same few moves wherever it is; kept with interrupts masked, and a
+ * slot is in it while its period is not 0 */
+static int8_t older[STDL_TONE_SLOTS];
+static int8_t newer[STDL_TONE_SLOTS];
+static int8_t newest = -1;
+static int8_t dropping = -1;        /* the voice allocate() is
+                                     * handing back              */
 
 /* ---------------------------------------------------------------- */
 
@@ -73,37 +81,80 @@ static int voice_taken(int v)
     return ((stdl_ym_owned >> v) & 1u) != 0 && !voices[v].held;
 }
 
-/* write a voice's note, claiming the voice if this tone module does
- * not hold it yet (registers only where the shadow differs) */
-static void program_voice(int v)
+/* the volume a slot asks for, as the chip takes it */
+#define SLOT_VOLUME(s) ((s)->volume > 15 ? 15 : (s)->volume)
+
+/* claim a voice this module does not hold and write all of its
+ * slot's note: the rare half of program_voice(), kept out of line */
+static __attribute__((noinline)) void claim_voice(int v)
 {
     voice_t *vc = &voices[v];
     const slot_t *s = &slots[vc->slot];
     uint16_t period = s->period;
-    uint8_t volume = s->volume > 15 ? 15 : s->volume;
-    int fresh = !vc->held;
+    uint8_t volume = SLOT_VOLUME(s);
+
+    vc->held = 1;
+    stdl_ym_owned |= (uint8_t)(1u << v);
+    vc->period = period;
+    vc->volume = volume;
+    stdl_ym_write(2 * v, period & 0xFF);
+    stdl_ym_write(2 * v + 1, (period >> 8) & 0x0F);
+    stdl_ym_write(8 + v, volume);
+    stdl_ym_mix_update(STDL_YM_VOICE_BITS(v),
+                       (uint8_t)(1u << (v + 3)));     /* tone on  */
+}
+
+/*
+ * Write a voice's note, claiming the voice if this tone module does
+ * not hold it yet (registers only where the shadow differs).
+ *
+ * Always inline, and called with a constant voice wherever it can be
+ * (program_all() below), so its addresses and register numbers are
+ * constants: as a function, called in a loop, it cost about 690
+ * cycles a voice, most of it the call, the registers saved and the
+ * voice's addresses worked out again (tests/hatari/tonecost.c).
+ */
+static __inline__ __attribute__((always_inline)) void program_voice(int v)
+{
+    voice_t *vc = &voices[v];
+    const slot_t *s = &slots[vc->slot];
+    uint16_t period = s->period;
+    uint8_t volume = SLOT_VOLUME(s);
 
     if (voice_taken(v)) {
         return;                     /* re-written at hand-back   */
     }
-    /* every time, not only when fresh: a voice handed round
+    if (!vc->held) {
+        claim_voice(v);
+        return;
+    }
+    /* every time, not only when claimed: a voice handed round
      * between the services can come back with the bit clear while
      * this module is still driving it, and music.c reads the bit
      * to decide whether its stream may write the voice. */
-    vc->held = 1;
     stdl_ym_owned |= (uint8_t)(1u << v);
-    if (fresh || period != vc->period) {
+    if (period != vc->period) {
         vc->period = period;
         stdl_ym_write(2 * v, period & 0xFF);
         stdl_ym_write(2 * v + 1, (period >> 8) & 0x0F);
     }
-    if (fresh || volume != vc->volume) {
+    if (volume != vc->volume) {
         vc->volume = volume;
         stdl_ym_write(8 + v, volume);
     }
-    if (fresh) {
-        stdl_ym_mix_update(STDL_YM_VOICE_BITS(v),
-                           (uint8_t)(1u << (v + 3))); /* tone on  */
+}
+
+/* every voice that has a slot */
+static __attribute__((noinline)) void program_all(void)
+{
+    if (voices[0].slot >= 0) {
+        program_voice(0);
+    }
+    if (voices[1].slot >= 0) {
+        program_voice(1);
+    }
+    if (voices[2].slot >= 0) {
+        program_voice(2);
     }
 }
 
@@ -116,7 +167,9 @@ static void drop_voice(int v)
     vc->slot = -1;
     if (vc->held) {         /* a taken voice has held == 0 */
         vc->held = 0;
+        dropping = (int8_t)v;
         stdl_ym_release_voice(v);
+        dropping = -1;
     }
 }
 
@@ -133,42 +186,57 @@ static int voice_of(int slot)
     return -1;
 }
 
+/* a keyed slot out of the order (interrupts masked) */
+static void order_remove(int slot)
+{
+    int o = older[slot], w = newer[slot];
+
+    if (w >= 0) {
+        older[w] = (int8_t)o;
+    } else {
+        newest = (int8_t)o;
+    }
+    if (o >= 0) {
+        newer[o] = (int8_t)w;
+    }
+}
+
 /*
  * The allocation policy, all of it: the three newest keyed slots
  * sound. Changing the policy (say, keeping the lowest note) means
  * changing how `chosen` is filled and nothing else.
+ *
+ * They are the first three of the order the calls keep. Found here,
+ * by recency stamps over all sixteen slots and an insertion sort,
+ * they cost about 3,800 cycles a tick with eight notes held
+ * (tests/hatari/tonecost.c); a key-on or key-off now relinks one
+ * slot instead. Copied masked: a program's timer service may key a
+ * note while this runs. Out of line, so that a tick with only bends
+ * to write does not save the registers this needs.
  */
-static void allocate(void)
+static __attribute__((noinline)) void allocate(void)
 {
     int8_t chosen[3];
-    uint32_t stamp[3];
-    int n = 0;
-    int s, v, i, j;
+    int n;
+    int v, i, j;
+    uint16_t sr;
 
-    for (s = 0; s < STDL_TONE_SLOTS; s++) {
-        uint32_t st;
-
-        if (slots[s].period == 0) {
-            continue;
-        }
-        st = slots[s].stamp;
-        for (i = 0; i < 3; i++) {
-            if (i >= n || st > stamp[i]) {
-                for (j = (n < 3 ? n : 2); j > i; j--) {
-                    chosen[j] = chosen[j - 1];
-                    stamp[j] = stamp[j - 1];
-                }
-                chosen[i] = (int8_t)s;
-                stamp[i] = st;
-                if (n < 3) {
-                    n++;
-                }
-                break;
-            }
-        }
+    sr = stdl_int_off();
+    for (n = 0, i = newest; n < 3 && i >= 0; i = older[i]) {
+        chosen[n++] = (int8_t)i;
     }
+    stdl_int_restore(sr);
 
-    /* voices whose slot is no longer chosen go back */
+    /*
+     * Voices whose slot is no longer chosen let it go but stay held:
+     * a chosen slot without a voice takes one of them below as it
+     * would an idle voice, and only those left over go back, at the
+     * end. Handed back here and claimed again, as they were, a new
+     * note displacing the oldest cost a write of volume 0, two mixer
+     * updates and every register written again, to reach what the
+     * registers would have held anyway: over 1,100 cycles a tick
+     * (tests/hatari/tonecost.c).
+     */
     for (v = 0; v < 3; v++) {
         int keep = 0;
 
@@ -182,7 +250,7 @@ static void allocate(void)
             }
         }
         if (!keep) {
-            drop_voice(v);
+            voices[v].slot = -1;
         }
     }
     /* chosen slots without a voice take the idle ones, oldest first
@@ -219,8 +287,7 @@ static void allocate(void)
                                  * voice an effect holds       */
         }
         /* chosen[] is newest first, so anything older than this
-         * entry is after it and the oldest is last: the order
-         * already says what a stamp comparison would. */
+         * entry is after it and the oldest is last */
         for (j = n - 1; j > i; j--) {
             v = voice_of(chosen[j]);
             if (v >= 0 && !voice_taken(v)) {
@@ -229,19 +296,21 @@ static void allocate(void)
             }
         }
     }
-    /* write every voice that has a slot */
+    /* the ones left over go back, then every voice that has a slot
+     * is written */
     for (v = 0; v < 3; v++) {
-        if (voices[v].slot >= 0) {
-            program_voice(v);
+        if (voices[v].slot < 0) {
+            drop_voice(v);
         }
     }
+    program_all();
 }
 
 /*
  * Two flags, because the two kinds of change cost very differently.
  * A key on or off, or a voice changing hands, can move which slots
  * sound and needs the allocator. A bend or a volume change cannot:
- * the same slots are keyed with the same stamps, so the allocation
+ * the same slots are keyed in the same order, so the allocation
  * is already right and only the registers need catching up. An OPL
  * stream bends and moves levels most frames, and re-running the
  * allocator for that is a few hundred cycles of the frame spent
@@ -254,14 +323,8 @@ static void tone_tick(void)
         params = 0;
         allocate();
     } else if (params) {
-        int v;
-
         params = 0;
-        for (v = 0; v < 3; v++) {
-            if (voices[v].slot >= 0) {
-                program_voice(v);
-            }
-        }
+        program_all();
     }
 }
 
@@ -283,11 +346,18 @@ static int voice_event(int v, int lost)
          * restore should run - but a note displaced by a newer one
          * may be waiting, and the tick only allocates when
          * something changed. Mark it, so the next tick offers this
-         * voice to that note. */
-        dirty = 1;
+         * voice to that note. Not when allocate() is the one
+         * handing it back: every note it chose has a voice by then,
+         * and marking it ran the whole allocation again the next
+         * frame for nothing. */
+        if (v != dropping) {
+            dirty = 1;
+        }
         return 0;
     }
-    program_voice(v);               /* fresh: full re-write       */
+    /* the effect has cleared the ownership bit, and the voice has
+     * not been held since it took it */
+    claim_voice(v);                 /* fresh: full re-write       */
     return 1;
 }
 
@@ -304,6 +374,7 @@ static int tone_install(void)
         return -1;
     }
     memset(slots, 0, sizeof(slots));
+    newest = -1;
     for (v = 0; v < 3; v++) {
         voices[v].slot = -1;
         voices[v].held = 0;
@@ -339,7 +410,16 @@ int STDL_ToneOn(int slot, uint16_t period, uint8_t volume)
         period = 0x0FFF;
     }
     sr = stdl_int_off();
-    slots[slot].stamp = ++stamp_clock;
+    /* to the front of the order, the newest key-on */
+    if (slots[slot].period != 0) {
+        order_remove(slot);
+    }
+    older[slot] = newest;
+    newer[slot] = -1;
+    if (newest >= 0) {
+        newer[newest] = (int8_t)slot;
+    }
+    newest = (int8_t)slot;
     slots[slot].period = period;
     slots[slot].volume = volume;
     dirty = 1;
@@ -384,6 +464,7 @@ void STDL_ToneOff(int slot)
     if (slot >= 0) {
         if (slots[slot].period != 0) {
             slots[slot].period = 0;
+            order_remove(slot);
             dirty = 1;
         }
     } else {
@@ -393,6 +474,7 @@ void STDL_ToneOff(int slot)
                 dirty = 1;
             }
         }
+        newest = -1;
     }
     stdl_int_restore(sr);
 }

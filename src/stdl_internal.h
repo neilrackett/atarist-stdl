@@ -821,7 +821,25 @@ static __inline__ void stdl_ttspk_restore(void)
  * hooks keep music, tones and effects independently linkable.
  */
 int  stdl_ym_install(void);             /* claim the VBL slot        */
-void stdl_ym_write(int reg, int val);   /* VBL/effects context only  */
+/*
+ * Write a register. On the chip the select and the value go in one
+ * move.l to $FF8800: its high word selects, its low word lands on the
+ * write port at $FF8802, and no interrupt can come between the two
+ * (TOS's Timer C plays Dosound sequences on the same chip, and a
+ * write it split would land in the wrong register). Inline: as a
+ * call that masked interrupts around two byte writes it cost about
+ * 200 cycles a register, and the services write a dozen a frame.
+ */
+static __inline__ void stdl_ym_write(int reg, int val)
+{
+#ifdef __m68k__
+    *(volatile uint32_t *)0xFFFF8800UL =
+        (((uint32_t)(uint8_t)reg << 16) | (uint8_t)val) << 8;
+#else
+    STDL_YM_SELECT = (uint8_t)reg;
+    STDL_YM_DATA = (uint8_t)val;
+#endif
+}
 void stdl_ym_mix_update(uint8_t clr, uint8_t set); /* r7, shadowed   */
 void stdl_ym_release_voice(int voice);
 extern volatile uint8_t stdl_ym_owned;

@@ -334,6 +334,18 @@ builds by them; take a frame budget from a real machine.
   (`SDL_AUDIO_ALLOW_FREQUENCY_CHANGE` gives the nearest of 6258, 12517,
   25033 and 50066Hz; a Falcon has no 6258). Anything else is converted
   every refill.
+- **OPL music** (an AdLib or Sound Blaster driver's register writes)
+  goes through STDL's `STDL_OplWrite` beside the add-on (`stdl_opl.h`).
+  Where MD/SideBlaster's `SBLA` cookie offers an OPL3 it plays as FM,
+  and the YM cover plays everywhere else. The audio device owns the
+  DMA, so the FM has to come through its callback: `STDL_OplOwnMix` at
+  the device's rate before `STDL_OplReset`, then `STDL_OplRead` for
+  every frame played. The callback takes more at once than the cookie
+  holds, so SDLPoP (`src/midi.c`) keeps a FIFO filled from the VBL,
+  and its music comes about 0.4 s later than the YM's. The stdl
+  skill's v1.42.0 notes, and md-sideblaster's `sideblaster` skill
+  (`.claude/skills/sideblaster/SKILL.md`,
+  <https://github.com/neilrackett/md-sideblaster>), have the rest.
 - **`SDL_Log` goes to a file or nowhere** (`STDL_SDL2_HINT_LOGFILE`),
   never the console: on a TT a console write makes the next flip copy
   the whole page, text and all. A port whose code `printf`s as it goes

@@ -1515,6 +1515,12 @@ first.
   which one plays. With `STDL_OpenAudio` or `STDL_PlaySample` holding
   the DMA, and no `STDL_OplOwnMix`, the cover plays. Send the instrument registers too: the
   cover drops them, but a real OPL is silent without them.
+  Porting a PC game's AdLib, OPL3 or General MIDI music in depth -
+  hooking the driver's writes, timing, loudness, testing in EmuMD,
+  and the OPL3's second bank and MIDI, which STDL does not carry - is
+  md-sideblaster's `sideblaster` skill
+  (`.claude/skills/sideblaster/SKILL.md`,
+  <https://github.com/neilrackett/md-sideblaster>).
 - The banner: a program's first `STDL_Init` writes one line to the
   console before any mode is set, `STDL v1.30.0 |
   neilrackett.com/atarist`, the version the release tag the library

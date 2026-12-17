@@ -368,6 +368,35 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
     note the row started. The nearest note had made a detuned period
     a note higher than ProTracker plays it, and an arpeggio after a
     slide start from the wrong note.
+- **Possible future improvement: General MIDI on MD/SideBlaster's
+  OPL3** (noted 2026-12-17; nothing needs it yet). STDL's real-OPL
+  path (`src/opl.c`, `STDL_Opl*`) carries OPL2 register writes only,
+  and STDL plays no MIDI at run time: MIDI music goes through
+  `stdlconv midi` to the YM. MD/SideBlaster v2.1.0 plays General MIDI
+  on its OPL3, as a Sound Blaster's FM chip played what a PC game sent
+  its MPU-401. An `SBLA` cookie of version 3 (`BLASTER_VERSION_MIDI`)
+  with `BLASTER_FLAG_MIDI` has `midiWrite(byte)`, timed by the same
+  `adlibDelay` as the OPL's writes. MIDI and the OPL share the chip,
+  so a session plays one or the other.
+  - **What it would be:** a `STDL_MidiWrite(byte)` beside
+    `STDL_OplWrite`, opening the same session, with the same delays
+    and the same places to be heard (the voices, the DMA,
+    `STDL_OplOwnMix`). Perhaps SDL_mixer's music too, playing a `.mid`
+    on it where the cookie has the flag, with `stdlconv midi`'s YM
+    version as the fallback.
+  - **When to build it:** for a port whose game sends General MIDI (to
+    an MPU-401, or as `.mid` files) and wants FM rather than the YM.
+    The ports so far all drive the OPL's registers themselves. Until
+    then, such a port can call md-sideblaster's `adlib.h` directly
+    (`midi_write`, or `mpu401_outb`/`mpu401_inb` on `$330`/`$331`),
+    provided it leaves `STDL_Opl*` alone: both would open the same
+    chip.
+  - **Where the detail is**, in md-sideblaster
+    (<https://github.com/neilrackett/md-sideblaster>):
+    `target/atarist/blaster/src/blaster.h` and `adlib.h` (BSD-2-Clause:
+    the API, and the porting guide in `adlib.h`'s opening comment), the
+    `sideblaster` skill (`.claude/skills/sideblaster/SKILL.md`), and
+    `AGENTS.md`'s "MD/SideBlaster MIDI".
 - **Hatari's video counter reads are not cycle-correct at 16MHz.**
   `Video_CalculateAddress` compares CPU cycles against 8MHz line
   positions, so under `--machine megaste` (or `--cpuclock 16`)

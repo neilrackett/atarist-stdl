@@ -397,6 +397,48 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
     the API, and the porting guide in `adlib.h`'s opening comment), the
     `sideblaster` skill (`.claude/skills/sideblaster/SKILL.md`), and
     `AGENTS.md`'s "MD/SideBlaster MIDI".
+- **Possible future improvement: the FM boost, in STDL** (noted
+  2026-12-17; two ports do it themselves). MD/SideBlaster's mix leaves
+  room for all 18 OPL3 channels at once, so a game using a few comes
+  out quiet against effects mixed at full volume. OpenTyrian
+  (`src/atari/sound_atari.c`, `MUSIC_FM_BOOST`) and Chocolate Doom
+  (`src/atari/opl_atari.c`, `FM_BOOST`) take 8 steps (6 dB) off the
+  total level (`$40-$55`) of the operators that are heard as they pass
+  them to `STDL_OplWrite`, and leave `$3F`, silent, alone. OpenTyrian
+  boosts the carriers. Chocolate Doom boosts the modulator too on an
+  additive channel, following `$C0` bit 0 to know which.
+  - **Why at the registers:** `STDL_OplVolume` is the OPL's voice
+    volume, capped at 64 (unchanged). Above 64 it would multiply bytes
+    already mixed, so loud passages would clip, and the voice tables
+    (`VT_ROW`) would have to grow. A boost at the chip is rendered
+    louder by the RP, whose `to8` squashes peaks through a soft knee
+    rather than clipping.
+  - **What it would be:** opt-in, so the ports heard on hardware with
+    their balance as it is (Keen, Simon) are unchanged. For instance
+    `STDL_OplVolume` up to 128, everything above 64 done as a boost of
+    the level registers in `STDL_OplWrite`, which already sees every
+    write for the cover. `Mix_VolumeMusic(128)` stays 64, so SDL_mixer
+    programs don't change either. The two ports then drop their code
+    for one call.
+  - **What is harder than it looks:**
+    - Rhythm mode (`$BD` bit 5) wires channels 6-8 differently: the
+      hi-hat and tom-tom are heard through channel 7's and 8's
+      modulator slots, and the bass drum through channel 6's connection
+      as usual. Neither port handles it (Doom never uses it), so the
+      general version has to.
+    - An operator already within 8 steps of full volume can only reach
+      0, so the loudest notes gain less: it compresses as well as
+      boosts.
+    - It is a release (v1.43 or later), and both ports bump to it.
+      `adlib.h` programs (TTDOOM) get nothing from it.
+  - **The other level for it:** the root is MD/SideBlaster's fixed
+    headroom, so a gain a program asks for when it opens the `SBLA`
+    cookie, applied before `to8`'s knee, would cover every program,
+    STDL or not. That is an ABI change in `blaster.h`, with the
+    firmware, `adlib.h` and STDL changing together, so it is only
+    worth it if `adlib.h` programs need it too.
+  - **When to build it:** a third port that needs the boost. SDLPoP
+    sounded balanced at 1:1 and has none.
 - **Hatari's video counter reads are not cycle-correct at 16MHz.**
   `Video_CalculateAddress` compares CPU cycles against 8MHz line
   positions, so under `--machine megaste` (or `--cpuclock 16`)

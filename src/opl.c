@@ -92,7 +92,7 @@ static int dma_hz = 12517;
 static int own_hz;
 static uint8_t own;
 
-/* An SBLA with an OPL: the emulator BLASTER.PRG has the cookie too,
+/* An SBLA with an OPL: the emulator DMAEMU.PRG has the cookie too,
  * without one. */
 static int sbla_has_opl(uint32_t id, const sbla_api *api)
 {

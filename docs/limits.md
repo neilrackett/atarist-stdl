@@ -160,8 +160,10 @@ stop trying and redesign instead.
   voices' 50Hz, so a tempo other than 125 runs its ticks on that grid
   (two in one 50th, none in the next) rather than at its own spacing,
   and a sample plays its first 65,535 bytes at most. It needs all four
-  voices and their tick: no `STDL_SetVoice` or `Mix_` chunks beside
-  it.
+  voices and their tick: a sound effect over it (`STDL_SetVoice`, or
+  `Mix_PlayChannel` with a channel named) silences one of its channels
+  until the effect ends, and `Mix_PlayChannel(-1)` finds a channel free
+  only where the tune leaves one silent.
 * Effects share the three YM voices with music: a playing effect
   owns its voice (music skips it, then gets it back with its state
   restored). The speaker is always voice A; `STDL_PlaySfx` prefers

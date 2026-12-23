@@ -47,6 +47,7 @@ typedef struct {
     const int8_t *vt;   /* volume table row (VT_ROW)                */
     int16_t repeats;    /* loop passes left; -1 until stopped       */
     uint8_t active;
+    uint8_t module;     /* the module player's note, not a program's */
 } voice_t;
 
 #ifdef __m68k__
@@ -1018,11 +1019,13 @@ int STDL_VoicesPaused(void)
 }
 
 /* a voice started: its step worked out by the caller, its first frame
- * START (0, or a module's sample offset) */
+ * START (0, or a module's sample offset). MODULE says whose it is, in
+ * the same masked store as the rest: the module player leaves a voice
+ * alone while a program's sound is on it (stdl_voice_taken) */
 void stdl_voice_play(int v, const int8_t *data, uint32_t len,
                      uint32_t loop_off, uint32_t loop_len,
                      uint32_t step, uint8_t vol, int repeats,
-                     uint32_t start)
+                     uint32_t start, int module)
 {
     voice_t *p;
     uint32_t end, loopstart, loopsize;
@@ -1086,6 +1089,7 @@ void stdl_voice_play(int v, const int8_t *data, uint32_t len,
     p->step = step;
     p->vt = vt;
     p->repeats = rep;
+    p->module = (uint8_t)module;
     p->active = 1;
     stdl_int_restore(sr);
 }
@@ -1115,7 +1119,22 @@ void stdl_voice_start(int v, const int8_t *data, uint32_t len,
      */
     stdl_voice_play(v, data, len, loop_off, loop_len,
                     vc.open ? stdl_div32x16(freq << 16, (uint16_t)vc.dma_freq) : 0,
-                    vol, repeats, 0);
+                    vol, repeats, 0, 0);
+}
+
+int stdl_voice_taken(int v)
+{
+    return vc.v[v].active && !vc.v[v].module;
+}
+
+/* whatever is sounding is the module player's from here */
+void stdl_voices_claim(void)
+{
+    int v;
+
+    for (v = 0; v < STDL_VOICES; v++) {
+        vc.v[v].module = 1;
+    }
 }
 
 void stdl_voice_step(int v, uint32_t step)

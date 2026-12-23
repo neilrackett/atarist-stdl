@@ -1472,8 +1472,18 @@ first.
   the four voices, its sequencer their tick. `STDL_PauseModule`,
   `STDL_ResumeModule`, `STDL_VolumeModule` (0-128; at 128 a channel's
   full volume is a voice at 32, so the four mix as bytes and cannot
-  clip) and `STDL_ModulePosition` (position * 256 + row). Halt it with
-  `STDL_HaltModule` before `STDL_FreeModule`, which halts it anyway;
+  clip), `STDL_TempoModule` (32-255, as the module's Fxx; 125 at every
+  `STDL_PlayModule`, so set it after that where the game keeps the
+  tempo outside the tune) and `STDL_ModulePosition` (position * 256 +
+  row). A sound effect over the tune is `STDL_SetVoice` on any voice:
+  the voice is the program's until the sound ends or `STDL_StopVoice`,
+  the channel plays on unheard and comes back with its next note, or
+  at once in its loop where it has one. Pick the voice whose channel is
+  missed least and keep to it (`STDL_VoiceActive` cannot tell the
+  tune's note from the program's), at volume 32 or under to stay on
+  the cheaper byte mix. Pausing or halting the tune leaves such a sound
+  playing. Halt the tune with `STDL_HaltModule` before
+  `STDL_FreeModule`, which halts it anyway;
   closing the voices stops it too. The cost is the voices': measured
   with `examples/moddemo.c` in Hatari, 17% of an 8MHz STE at 6258Hz
   and 31% at 12517, 10% and 17% of a Mega STE, 3% of a TT and 7% of a
@@ -2048,6 +2058,18 @@ What a program written against an older STDL changes to build against
 a newer one, newest release first. A release that changes a call
 already released says so here, with what a caller changes; the build
 finds every old use.
+
+### v1.43.0: a sound effect over a module, and its tempo
+
+New: `STDL_TempoModule` (`<stdl/stdl_module.h>`), the playing module's
+tempo as its own Fxx would set it. And a voice started with
+`STDL_SetVoice` (or `Mix_PlayChannel` on a named channel) while a
+module plays now keeps its voice until it ends, where the module's
+next note or slide on that channel used to take it over or change its
+pitch. A program that counted on that stops the voice itself
+(`STDL_StopVoice`); so does one that starts a looping sound there,
+which otherwise holds the channel for good. `STDL_PauseModule` and
+`STDL_HaltModule` leave such a sound playing.
 
 ### v1.42.0: MD/SideBlaster's OPL3 as FM
 

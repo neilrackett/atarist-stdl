@@ -20,8 +20,10 @@
  *
  * Before it plays, a second of counting with the voices silent and a
  * second with the tune playing say what the player and its mixing take
- * of the CPU, printed as "MODDEMO: cpu N.N%". P pauses, + and - set the
- * volume, Escape quits. Needs DMA sound (an STE, a Mega STE, a TT or a
+ * of the CPU, printed as "MODDEMO: cpu N.N%". Space plays a sound effect
+ * over the tune, on the last voice: the channel is unheard until it
+ * ends, and nothing else about the tune changes. P pauses, + and - set
+ * the volume, left and right the tempo, Escape quits. Needs DMA sound (an STE, a Mega STE, a TT or a
  * Falcon): on a plain ST, play the YM2149's version of a tune instead,
  * as `stdlconv midi` makes it for STDL_Music.
  */
@@ -153,6 +155,25 @@ static uint32_t write_tune(void)
     return (uint32_t)(d - tune);
 }
 
+/* ---- a sound effect ---- */
+
+#define BANG 3000
+
+static int8_t bang[BANG];       /* in any RAM: the CPU mixes it */
+
+static void write_bang(void)
+{
+    uint32_t seed = 7;
+    int i;
+
+    for (i = 0; i < BANG; i++) {
+        const int fade = (BANG - i) >> 5;           /* 93 down to 0 */
+
+        seed = seed * 1103515245u + 12345u;
+        bang[i] = (int8_t)((((int)((seed >> 16) & 255) - 128) * fade) >> 7);
+    }
+}
+
 /* ---- what it costs ---- */
 
 /* a busy loop's count over a second: the CPU the program has left */
@@ -207,6 +228,7 @@ int main(void)
     }
     STDL_SetColours(screen, colours, 0, 3);
 
+    write_bang();
     (void)spin();                       /* the mode set settles */
     idle = (long)spin();
     STDL_PlayModule(mod, -1);           /* -1: for ever */
@@ -243,6 +265,16 @@ int main(void)
                 case STDLK_MINUS:
                 case STDLK_KP_MINUS:
                     STDL_VolumeModule(vol < 16 ? 0 : vol - 16);
+                    break;
+                case STDLK_LEFT:
+                    STDL_TempoModule(STDL_TempoModule(-1) - 5);
+                    break;
+                case STDLK_RIGHT:
+                    STDL_TempoModule(STDL_TempoModule(-1) + 5);
+                    break;
+                case STDLK_SPACE:
+                    /* the voice is the bang's until it ends */
+                    STDL_SetVoice(3, bang, BANG, 0, 0, 8000, 48);
                     break;
                 default:
                     break;

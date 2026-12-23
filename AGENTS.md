@@ -360,6 +360,25 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
     against 1.1ms (VOICECHK, four voices). A game's tune with long
     silences on a channel, timed over 60 seconds on an STE in
     Hatari: 22.9% to 15.7% at 12517Hz, 12.8% to 9.2% at 6258Hz.
+  - **A program's sound takes a voice from it, and gives it back**
+    (December 2026): what a game with effects over its music needs. No
+    port has it to do yet; MODDEMO's Space key does.
+    Each voice says whose it is (`voice_t`'s last byte), written in
+    `stdl_voice_play`'s one masked store: set after it, a tick between
+    the two would see a program's sound as the module's and bend it.
+    `sync_voices` leaves a voice alone while `stdl_voice_taken`, and
+    the channel's row effects go on. A looping sample comes back in its
+    loop, as a held chord missing until its next note is heard as a
+    hole; one that plays once waits for its next note. What sounded
+    before `STDL_PlayModule` is claimed (`stdl_voices_claim`), as it
+    always gave way: a looping sound left on would have kept a channel
+    silent with nothing to say why.
+  - **A tempo from outside the tune** (`STDL_TempoModule`): one port's
+    six tunes have theirs in the game's tables, and it had written an
+    Fxx into each module's first row to set them.
+  - `test_shared` and `test_tempo` check both, with the play head
+    moving so that sounds end; broken nine ways, eight failed them and
+    the ninth was a line that did nothing, and is gone.
   - **A note is ProTracker's**, not the nearest: the first period at
     or below the row's in finetune 0's row, then played at the
     channel's finetune; 3xx's target found in the channel's own row,

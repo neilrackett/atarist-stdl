@@ -69,9 +69,20 @@ void STDL_FreeModule(STDL_Module *mod);
  * Play it on the voices, which must be open (STDL_OpenVoices): all
  * four, and the voice tick (STDL_SetVoiceTick), until it ends or is
  * halted. Closing the voices halts it too. loops: < 0 forever,
- * otherwise the song `loops` times (0 is treated as 1). The song ends where it would go back: past its last
- * position, or a jump (Bxx) to a position at or before the one it
- * leaves. Returns 0, or -1 with STDL_GetError set.
+ * otherwise the song `loops` times (0 is treated as 1). The song ends
+ * where it would go back: past its last position, or a jump (Bxx) to a
+ * position at or before the one it leaves. Returns 0, or -1 with
+ * STDL_GetError set.
+ *
+ * A sound effect over the music: start it on any voice (STDL_SetVoice)
+ * while the module plays, and that voice is the program's until the
+ * sound ends or is stopped. The channel under it plays on unheard, and
+ * is back with its next note, or at once where its sample loops. Halting
+ * and pausing the module leave such a sound alone. What was sounding
+ * before STDL_PlayModule is not kept so: the channel's first note takes
+ * its voice. Choose the voice whose channel is missed least (a tune's
+ * drums or its echo), and keep to it: STDL_VoiceActive says a voice is
+ * sounding, the module's note or the program's alike.
  */
 int  STDL_PlayModule(STDL_Module *mod, int loops);
 void STDL_HaltModule(void);
@@ -89,6 +100,14 @@ int  STDL_PlayingModule(void);
  * module's own full volume (64) is a voice at 32, so the four together
  * reach the voices' full range and cannot clip. */
 int  STDL_VolumeModule(int volume);
+
+/* The tempo, 32..255 as the module's own Fxx sets it: 125 is 50 ticks a
+ * second. Set it straight after STDL_PlayModule, which starts every
+ * module at 125, for a tune whose tempo is kept outside it, or at any
+ * time to hurry a tune along. It holds until the song's next Fxx of 32
+ * or more. Returns what it was; -1 only queries, and with no module
+ * playing the answer is -1 and nothing is set. */
+int  STDL_TempoModule(int tempo);
 
 /* Where the song is: its position in the order list times 256 plus
  * the row, or -1 with nothing playing. */

@@ -12,6 +12,10 @@
  * so a voice is touched only when something moved. Nothing is
  * allocated or read from disk there.
  *
+ * A voice the program starts a sound on is the program's until that
+ * sound ends (stdl_voice_taken): its channel goes on being sequenced,
+ * and tells the voice nothing.
+ *
  * A channel's pitch is a Paula period: the Amiga plays a sample at
  * 3546895 / period frames a second (a PAL machine's clock). The voices
  * want a 16.16 step against their own rate, which is K / period with K
@@ -141,6 +145,7 @@ typedef struct {
     uint8_t  count;                 /* E9x's, ECx's or EDx's ticks left */
     uint8_t  delay_note;
     uint8_t  trigger;               /* a note starts at the next sync */
+    uint8_t  taken;                 /* the program's sound is on its voice */
     /* what the voice was last given: v_out 0 once the player stops it */
     uint8_t  v_vol;
     uint16_t v_out;
@@ -200,12 +205,15 @@ static void build_voltab(void)
     stdl_int_restore(sr);
 }
 
+/* the song's voices stopped, and not a sound of the program's */
 static void silence(void)
 {
     int c;
 
     for (c = 0; c < CHANNELS; c++) {
-        STDL_StopVoice(c);
+        if (!stdl_voice_taken(c)) {
+            STDL_StopVoice(c);
+        }
         mp.ch[c].v_out = 0;
     }
 }
@@ -598,6 +606,20 @@ static void sync_voices(void)
         int v = ch->vol + ch->trem;
         uint8_t vol;
 
+        if (stdl_voice_taken(c)) {
+            ch->taken = 1;
+            ch->trigger = 0;                /* this note is not heard */
+            continue;
+        }
+        if (ch->taken) {
+            ch->taken = 0;
+            /* a held note comes back in its loop, its attack long gone;
+             * one that plays once is over, or as good as */
+            if (!ch->trigger && smp != NULL && smp->loop_len != 0) {
+                ch->start = smp->loop_off;
+                ch->trigger = 1;
+            }
+        }
         vol = mp.voltab[v < 0 ? 0 : v > 64 ? 64 : v];
         if (smp == NULL || smp->data == NULL || ch->out == 0) {
             ch->trigger = 0;
@@ -615,7 +637,7 @@ static void sync_voices(void)
                 start = smp->loop_off;      /* past the end: the loop */
             }
             stdl_voice_play(c, smp->data, smp->len, smp->loop_off, smp->loop_len,
-                            stdl_div32x16(mp.k, ch->out), vol, -1, start);
+                            stdl_div32x16(mp.k, ch->out), vol, -1, start, 1);
             ch->v_out = ch->out;
             ch->v_vol = vol;
         } else if (ch->v_out != 0) {
@@ -828,6 +850,7 @@ int STDL_PlayModule(STDL_Module *mod, int loops)
     mp.pat_delay = mp.delaying = 0;
     mp.jump = mp.brk = mp.loop = 0;
     build_voltab();
+    stdl_voices_claim();            /* its first notes take all four */
     mp.state = PLAYING;
     STDL_SetVoiceTick(mod_tick, NULL);
     return 0;
@@ -892,6 +915,16 @@ int STDL_VolumeModule(int volume)
     if (volume >= 0) {
         mp.volume = (uint8_t)(volume > 128 ? 128 : volume);
         build_voltab();             /* the next sync sends what changed */
+    }
+    return was;
+}
+
+int STDL_TempoModule(int tempo)
+{
+    const int was = state() != STOPPED ? mp.tempo : -1;
+
+    if (was >= 0 && tempo >= 0) {
+        mp.tempo = (uint8_t)(tempo < 32 ? 32 : tempo > 255 ? 255 : tempo);
     }
     return was;
 }

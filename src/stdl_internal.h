@@ -1823,18 +1823,22 @@ void stdl_voice_start(int v, const int8_t *data, uint32_t len,
                       uint32_t freq, uint8_t vol, int repeats);
 
 /* stdl_voice_start with its 16.16 step against the device's rate
- * given, not a rate to divide, and its first frame START (a module's
- * sample offset); a playing voice's step changed; the device's rate, 0
- * while closed; whether the voices are open with FN as their tick (a
- * close forgets it, and a program may have set its own since). The
- * module player's (module.c) */
+ * given, not a rate to divide, its first frame START (a module's
+ * sample offset) and whether it is the module player's; a playing
+ * voice's step changed; the device's rate, 0 while closed; whether the
+ * voices are open with FN as their tick (a close forgets it, and a
+ * program may have set its own since); whether a program's own sound is
+ * playing on voice V (0..3); every voice made the module player's,
+ * whoever started what is on it. The module player's (module.c) */
 void stdl_voice_play(int v, const int8_t *data, uint32_t len,
                      uint32_t loop_off, uint32_t loop_len,
                      uint32_t step, uint8_t vol, int repeats,
-                     uint32_t start);
+                     uint32_t start, int module);
 void stdl_voice_step(int v, uint32_t step);
 int stdl_voice_rate(void);
 int stdl_voice_ticking(void (*fn)(void *));
+int stdl_voice_taken(int v);
+void stdl_voices_claim(void);
 
 /* the voice mixer's switches for its tests (tests/host/test_voice.c,
  * tests/hatari/voicechk.c), each turning one feature off: the asm

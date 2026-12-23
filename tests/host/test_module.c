@@ -8,7 +8,8 @@
  * Each test builds a module in memory, plays it on the voices and
  * calls the device's VBL through the fake TOS queue, as the interrupt
  * would, with the fake play head outside the ring so nothing is mixed
- * and a voice's position is where the player put it. What each channel
+ * and a voice's position is where the player put it (but for the test
+ * of a program's sounds over a song, which have to end). What each channel
  * plays is read from the player (its period and volume) and from the
  * voice it drives (its sample, position, step and volume).
  */
@@ -148,6 +149,18 @@ static void vbls(int n)
 {
     while (n-- > 0) {
         vbl_fn();
+    }
+}
+
+/* the same with the play head moving, a 50th of a second at 6258Hz a
+ * VBL, so the voices are mixed and their sounds run out */
+static void vbls_mixed(int n)
+{
+    static uint32_t at;
+
+    while (n-- > 0) {
+        at = (at + 6258 / 50) % RING;
+        tick_at(at);
     }
 }
 
@@ -826,6 +839,130 @@ static void test_control(void)
     STDL_CloseVoices();
 }
 
+/* the program's own tempo, as an Fxx would set it */
+static void test_tempo(void)
+{
+    static const uint8_t song[1] = { 0 };
+    STDL_Module *m;
+    int first;
+
+    mk(1, song, 1);
+    mk_sample(1, 1000, 0, 0, 0, 64);
+    mk_cell(0, 0, 0, 1, 428, 0xF, 1);       /* a row a tick */
+    mk_cell(0, 60, 0, 0, 0, 0xF, 100);
+    open_fresh();
+    CHECK(STDL_TempoModule(200) == -1, "a tempo with nothing playing");
+    m = play(-1);
+    CHECK(STDL_TempoModule(-1) == 125, "a song starts at %d, not 125",
+          STDL_TempoModule(-1));
+    CHECK(STDL_TempoModule(250) == 125, "the old tempo not given back");
+    CHECK(STDL_TempoModule(-1) == 250, "a query set it");
+    vbls(1);
+    first = STDL_ModulePosition();
+    vbls(20);
+    CHECK(STDL_ModulePosition() - first == 40, "at 250, %d rows in 20 VBLs, not 40",
+          STDL_ModulePosition() - first);
+    vbls(10);
+    CHECK(STDL_TempoModule(-1) == 100, "the song's own Fxx left it at %d",
+          STDL_TempoModule(-1));
+    CHECK(STDL_TempoModule(5) == 100 && STDL_TempoModule(999) == 32
+          && STDL_TempoModule(-1) == 255, "not kept to 32..255");
+    STDL_PauseModule();
+    CHECK(STDL_TempoModule(-1) == 255, "paused: no tempo");
+    STDL_HaltModule();
+    CHECK(STDL_PlayModule(m, -1) == 0 && STDL_TempoModule(-1) == 125,
+          "played again: the last tempo kept");
+    STDL_FreeModule(m);
+    CHECK(STDL_TempoModule(-1) == -1, "halted: still a tempo");
+}
+
+/* a sound of the program's over the song: the voice is its own until
+ * it ends, and the channel goes on under it */
+static void test_shared(void)
+{
+    static const uint8_t song[1] = { 0 };
+    static int8_t bang[2000], drone[1200];
+    const uint32_t bang_step = (uint32_t)(((uint64_t)8000 << 16) / 6258);
+    STDL_Module *m;
+    vstate s;
+    int i;
+
+    /* a held note that slides, its loop past its attack, and a row of
+     * short ones beside it, two ticks a row. The loops are of more than
+     * the 1,024 frames under which the mixer plays a copy of its own,
+     * so that a voice's data says whose sound it is */
+    mk(1, song, 1);
+    mk_sample(1, 2000, 800, 1200, 0, 64);
+    mk_sample(2, 1000, 0, 0, 0, 64);
+    mk_cell(0, 0, 0, 1, 428, 0xF, 2);
+    for (i = 1; i < 60; i++) {
+        mk_cell(0, i, 0, 0, 0, 1, 1);       /* up a period a tick */
+    }
+    for (i = 0; i < 60; i += 4) {
+        mk_cell(0, i, 1, 2, 428, 0, 0);
+    }
+    m = play(-1);
+    vbls_mixed(5);
+    CHECK(voice(0).active && voice(0).data == sample_at(1), "not playing");
+
+    STDL_SetVoice(0, bang, 2000, 0, 0, 8000, 60);
+    STDL_SetVoice(1, bang, 2000, 0, 0, 8000, 50);
+    for (i = 0; i < 12; i++) {              /* 2000 frames at 8000: 12.5 */
+        vbls_mixed(1);
+        s = voice(0);
+        CHECK(s.active && s.data == bang, "VBL %d: the song took the voice", i);
+        CHECK(s.step == bang_step, "VBL %d: the song's pitch on it", i);
+        CHECK(s.vol == 60, "VBL %d: the song's volume on it: %d", i, s.vol);
+        s = voice(1);
+        CHECK(s.active && s.data == bang && s.vol == 50,
+              "VBL %d: a note started over it", i);
+    }
+    CHECK(STDL_ModulePosition() >= 7, "the song stopped under it");
+    for (i = 0; i < 12 && voice(0).data == bang; i++) {
+        vbls_mixed(1);
+    }
+    s = voice(0);
+    CHECK(s.active && s.data == sample_at(1), "the held note not back");
+    CHECK(s.pos >> 16 >= 800, "the held note back from its start: %u",
+          (unsigned)(s.pos >> 16));
+    CHECK(s.step == step_of((uint32_t)period_of(0)), "back at another pitch");
+    CHECK(period_of(0) < 428 - 5, "its slide stopped under the sound");
+    CHECK(s.vol == 32, "back at volume %d", s.vol);
+    for (i = 0; i < 10 && voice(1).data == bang; i++) {
+        vbls_mixed(1);
+    }
+    s = voice(1);
+    CHECK(s.data == sample_at(2) && s.active, "the next note not played");
+    CHECK((STDL_ModulePosition() & 3) == 0,
+          "a sample that plays once back before its next note, at row %d",
+          STDL_ModulePosition());
+
+    /* stopped, the voice goes back; the song halted or paused, a sound
+     * plays on, one that loops as well */
+    STDL_SetVoice(0, drone, 1200, 0, 1200, 6258, 64);
+    vbls_mixed(40);
+    CHECK(voice(0).data == drone && voice(0).active, "a looping sound taken over");
+    STDL_StopVoice(0);
+    vbls_mixed(2);
+    CHECK(voice(0).data == sample_at(1) && voice(0).active,
+          "stopped, the voice not given back");
+    STDL_SetVoice(0, drone, 1200, 0, 1200, 6258, 64);
+    STDL_PauseModule();
+    CHECK(voice(0).active && voice(0).data == drone, "the pause stopped a sound");
+    CHECK(!voice(1).active, "the pause left the song's voice");
+    STDL_ResumeModule();
+    vbls_mixed(2);
+    CHECK(voice(0).active && voice(0).data == drone, "the resume took the voice");
+    STDL_HaltModule();
+    CHECK(voice(0).active && voice(0).data == drone, "the halt stopped a sound");
+
+    /* what sounded before the song gives way to its first note */
+    CHECK(STDL_PlayModule(m, -1) == 0, "again: %s", STDL_GetError());
+    vbls_mixed(1);
+    CHECK(voice(0).data == sample_at(1), "a sound from before kept its voice");
+    STDL_FreeModule(m);
+}
+
 int main(void)
 {
     STDL_Init(0);
@@ -838,6 +975,8 @@ int main(void)
     test_jumps();
     test_effects();
     test_control();
+    test_tempo();
+    test_shared();
     STDL_HaltModule();
     STDL_CloseVoices();
     if (failures != 0) {

@@ -50,7 +50,7 @@ LIBSRCS = src/video.c src/surface.c src/draw.c src/blit.c \
           src/hz38400.c src/rowcopy.c src/planes8row.c src/overlap.c \
           src/overlap4.c src/overlap8.c src/banner.c src/blitrects.c \
           src/spriteshape.c src/fontex.c src/samplepos.c src/pattern.c \
-          src/module.c src/console.c
+          src/module.c src/console.c src/screen8.c src/pixels8.c
 # Objects live under obj/, mirroring each source's own path. Sources
 # now come from two places, this repo and the xpad submodule, and
 # building beside the source would drop .o files inside lib/xpad. The
@@ -239,10 +239,14 @@ PIXEL_MAX  = 37680
 # moved from wide4.o (-152) to responsive.o (+28), whose mode set opens
 # it for every screen; planes8.o and tall4.o lost the offset (-12
 # each).
+# Raised 30388 -> 30672 on 2026-12-25 for a screen of pixels alone
+# (STDL_RESPONSIVE_PIXELS): pixels8.o (284), the refusals such a program
+# links in place of planes8.o and its kind, 22K. screen8.o (296) is the
+# display's page, taken out of planes8.o for the two to share.
 RESP_OBJS  = $(addprefix $(OBJDIR)/src/,responsive.o planes8.o \
              planes8ex.o planes8tile.o planes8row.o asset8.o tall4.o \
-             overlap8.o wide4.o)
-RESP_MAX   = 30388
+             overlap8.o wide4.o screen8.o pixels8.o)
+RESP_MAX   = 30672
 
 sizecheck: $(PIXEL_OBJS) $(RESP_OBJS)
 	@n=`$(CROSS)size $(PIXEL_OBJS) | awk 'NR>1 {t+=$$1} END {print t}'`; \

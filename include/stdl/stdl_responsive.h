@@ -59,6 +59,17 @@
  *   neither. An ST loads only its own chunks. 2.1K, linked by this
  *   option alone.
  *
+ * STDL_RESPONSIVE_PIXELS: with the colour, for a program that writes
+ *   every pixel of the screen itself (a renderer or a picture format of
+ *   its own): the same 8-plane screen, mode, pages, colours and Flip,
+ *   and none of the library's 8-plane drawing, 22K of a program. While
+ *   it is up on a TT or a Falcon every drawing call on the screen and
+ *   every call that makes a surface, a sprite or a tileset sets the
+ *   error and does nothing; a surface over a program's own 4-plane
+ *   block (STDL_CreateSurfaceFrom) is made and drawn as on an ST. An
+ *   ST has its 16-colour screen, as without it, which every call works
+ *   on. Banks asked for with it are not linked.
+ *
  * STDL_RESPONSIVE_HEIGHT: the display's own height, asked for as the
  *   tall screen is. A TT and a Falcon give 320x240 as above, on a
  *   Falcon's RGB or TV with its window opened too; an ST, an STE or a
@@ -164,6 +175,7 @@ extern "C" {
 #define STDL_RESPONSIVE_HEIGHT 0x0004u
 #define STDL_RESPONSIVE_BANKS 0x0008u
 #define STDL_RESPONSIVE_WIDE   0x0010u
+#define STDL_RESPONSIVE_PIXELS 0x0020u
 
 /*
  * 0, or -1 for an option this library does not know, or while a
@@ -174,8 +186,8 @@ extern "C" {
  */
 struct stdl_resp_model;
 struct stdl_resp_banks;
-extern const struct stdl_resp_model stdl_resp_colour, stdl_resp_tall,
-                                    stdl_resp_wide;
+extern const struct stdl_resp_model stdl_resp_colour, stdl_resp_pixels,
+                                    stdl_resp_tall, stdl_resp_wide;
 extern const struct stdl_resp_banks stdl_resp_banks;
 void stdl_resp_tall_st(int h);
 int stdl_use_responsive(unsigned what, const struct stdl_resp_model *colour,
@@ -193,13 +205,16 @@ static __inline__ __attribute__((always_inline))
 int STDL_UseResponsive(unsigned what)
 {
     return stdl_use_responsive(what,
-        (what & STDL_RESPONSIVE_COLOUR) ? &stdl_resp_colour : 0,
+        !(what & STDL_RESPONSIVE_COLOUR) ? 0
+            : (what & STDL_RESPONSIVE_PIXELS) ? &stdl_resp_pixels
+            : &stdl_resp_colour,
         (what & (STDL_RESPONSIVE_TALL | STDL_RESPONSIVE_HEIGHT))
             ? &stdl_resp_tall : 0,
         (what & STDL_RESPONSIVE_TALL) ? stdl_resp_tall_st : 0,
-        /* the art is the colour's: alone it could never load */
+        /* the art is the colour's, drawn by its code: alone, or on a
+         * screen of pixels alone, it could never load */
         (what & STDL_RESPONSIVE_BANKS) && (what & STDL_RESPONSIVE_COLOUR)
-            ? &stdl_resp_banks : 0,
+            && !(what & STDL_RESPONSIVE_PIXELS) ? &stdl_resp_banks : 0,
         (what & STDL_RESPONSIVE_WIDE) ? &stdl_resp_wide : 0);
 }
 

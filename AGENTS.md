@@ -199,8 +199,8 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
   target that fails the build if the pixel-path objects outgrow
   `PIXEL_MAX` in the Makefile, or the responsive screens' own objects
   (`responsive.o`, `planes8.o`, `planes8ex.o`, `planes8tile.o`,
-  `planes8row.o`, `asset8.o`, `tall4.o`: a program asking for the colour
-  links 26.3K of them) outgrow
+  `planes8row.o`, `asset8.o`, `tall4.o`, `screen8.o`, `pixels8.o`: a
+  program asking for the colour links 26.3K of them) outgrow
   `RESP_MAX`. The archive links whole objects into
   programs with 512K-1M of RAM to share between code and heap, so
   library text spends the port's memory: a 12K growth in the
@@ -934,6 +934,21 @@ the C wrote four words. A one-pass glyph would want assembly of its own.
   for TALL alone, so a program asking for the height links none of the
   border code: TALLHGT is 8,698 bytes smaller than TALLCHK stripped,
   as is the colour's pair. TALL wins where a program asks for both.
+- **A screen of pixels alone** (`STDL_RESPONSIVE_PIXELS`,
+  `src/pixels8.c`, December 2026): the 8-plane screen for a program that
+  draws every pixel itself, which linked 22.0K of drawing it never
+  called (planes8.o and its kind, reached through the ops table). It is
+  a second model for `STDL_UseResponsive` to name, 284 bytes, whose
+  table refuses every call but the colours' with the error set; the page
+  and the present it shares with the drawing one are `src/screen8.c`,
+  moved out of planes8.c. The SDL2 add-on asks for it: its SDL2DEMO went
+  from 211,966 bytes to 188,645. Every entry of the table must be
+  filled: one left out is a jump to 0 on a TT, and on an ST nothing at
+  all, which is the machine most ports are tried on. `test_responsive`
+  counts them (`test_pixels`: no pointer in the table is NULL, each kind
+  of call refuses, a 4-plane view still draws), on the host and on the
+  machine (RESPCHK, a TT and a Falcon in Hatari); taking the present's
+  doubling out failed 38 of its checks.
 - **640x480 in 16 colours is the display page itself**
   (`STDL_RESPONSIVE_WIDE`, `src/wide4.c`, November 2026): TT Medium and a
   Falcon's 640x480 in 16 colours are the ST's interleaved 4-plane layout

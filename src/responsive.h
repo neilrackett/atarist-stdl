@@ -116,6 +116,11 @@ void resp_shutdown(void);
 int  resp_set_colours(STDL_Surface *s, const STDL_Colour *c, int first,
                       int n);
 void p8_init_surface(STDL_Surface *s, int w, int h);
+/* the 8-plane screen over the display's pages (screen8.c) */
+int  p8_screen_init(void);
+void p8_screen_page(int p);
+void p8_screen_free(void);
+void p8_present(int p, const resp_box *b);
 /*
  * What the 8-plane objects share (planes8.c, planes8ex.c, planes8row.c).
  * A group is four longs, each two planes' words, so a 16-bit mask

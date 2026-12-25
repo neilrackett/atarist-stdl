@@ -39,7 +39,8 @@ static int back;
 
 struct stdl_resp_model { int unused; };
 struct stdl_resp_banks { int unused; };
-const struct stdl_resp_model stdl_resp_colour = { 0 }, stdl_resp_tall = { 0 },
+const struct stdl_resp_model stdl_resp_colour = { 0 }, stdl_resp_pixels = { 0 },
+                             stdl_resp_tall = { 0 },
                              stdl_resp_wide = { 0 };
 const struct stdl_resp_banks stdl_resp_banks = { 0 };
 
@@ -55,7 +56,7 @@ int stdl_use_responsive(unsigned what, const struct stdl_resp_model *colour,
                         const struct stdl_resp_model *wide)
 {
     (void)banks;
-    /* the add-on asks for the colour and the display's height alone;
+    /* the add-on asks for the colour's pixels and the display's height;
      * its ST build for the tall screen alone, an ST's border with it,
      * or the wide screen alone */
     if (what == STDL_RESPONSIVE_WIDE && wide) {
@@ -66,8 +67,9 @@ int stdl_use_responsive(unsigned what, const struct stdl_resp_model *colour,
         fake_tall = 1;
         return 0;
     }
-    return (what == (STDL_RESPONSIVE_COLOUR | STDL_RESPONSIVE_HEIGHT) &&
-            colour) ? 0 : -1;
+    return (what == (STDL_RESPONSIVE_COLOUR | STDL_RESPONSIVE_HEIGHT |
+                     STDL_RESPONSIVE_PIXELS) &&
+            colour == &stdl_resp_pixels) ? 0 : -1;
 }
 
 int STDL_Init(uint32_t flags)

@@ -62,6 +62,11 @@ by name, once, before the first `STDL_SetVideoMode`
   over the ST's art (`depth=hi` and `low`, colours 16 families of 16),
   for surfaces, sprites, tilesets and palettes. 2.1K, linked by this
   option alone (`docs/format.md` section 6.1).
+- `STDL_RESPONSIVE_PIXELS`, with the colour: for a program that writes
+  every pixel of the 8-plane screen itself. The same screen without the
+  library's 8-plane drawing, 22K; the drawing and surface-making calls
+  refuse there (the error set), but for `STDL_CreateSurfaceFrom` over a
+  4-plane block, and work as ever on an ST.
 - `STDL_RESPONSIVE_WIDE`, with a width over 320: 640x480 in 16 colours
   on a TT (TT Medium) and a Falcon (on RGB or a TV 640x400 interlaced
   opened to 480 lines, or 400 where it cannot open), an ordinary 4-plane
@@ -2058,6 +2063,15 @@ What a program written against an older STDL changes to build against
 a newer one, newest release first. A release that changes a call
 already released says so here, with what a caller changes; the build
 finds every old use.
+
+### v1.44.0: the 8-plane screen without the drawing
+
+New, with nothing to change: `STDL_RESPONSIVE_PIXELS`, asked for with
+the colour by a program that writes every pixel of its TT and Falcon
+screen itself, 22K less of a program (`docs/responsive.md`). The SDL2
+add-on asks for it, so a program on the add-on that also draws on
+`STDL_GetVideoSurface()` with STDL's own calls no longer can on a TT or
+a Falcon: the calls set the error and draw nothing.
 
 ### v1.43.0: a sound effect over a module, and its tempo
 

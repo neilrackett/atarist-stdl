@@ -1135,6 +1135,107 @@ done:
     stdl_resp_screen = NULL;
 }
 
+/*
+ * The screen of pixels alone (STDL_RESPONSIVE_PIXELS): the colour's own
+ * pages, colours and Flip, a program's writes going up as they do
+ * there - on a TT each reported row on its second line too - while the
+ * library's drawing says no and leaves it be. A surface over a
+ * program's own 4-plane block still works as on an ST.
+ */
+static void test_pixels(int falcon, int vga, int h, uint32_t flags)
+{
+    static uint16_t block[2][16 * 4 * 2];
+    const STDL_Colour c = { 0xFF, 0, 0, 0 };
+    STDL_Surface *scr, *s[2];
+    STDL_Rect r = rect(8, 4, 40, 20), z;
+    int f, i, k, y, line, top;
+
+    SET_MACHINE(falcon, vga);
+    CHECK(STDL_UseResponsive(STDL_RESPONSIVE_COLOUR | STDL_RESPONSIVE_BANKS
+                             | STDL_RESPONSIVE_HEIGHT
+                             | STDL_RESPONSIVE_PIXELS) == 0, "pixels: use");
+    CHECK(stdl_resp_bank == NULL, "pixels: no bank art linked");
+    scr = stdl_resp_video->set_mode(320, h, 8, flags);
+    CHECK(scr != NULL && scr->planes == 8 && scr->h == h, "pixels: mode");
+    if (scr == NULL) {
+        return;
+    }
+    /* an entry left out is a jump to 0 */
+    for (i = 0; i < (int)(sizeof(*stdl_resp) / sizeof(void (*)(void)));
+         i++) {
+        void (*fn)(void);
+
+        memcpy(&fn, (const char *)stdl_resp + i * sizeof(fn), sizeof(fn));
+        CHECK(fn != NULL, "pixels: call %d of the table empty", i);
+    }
+    line = stdl_rs.line;
+    top = stdl_rs.top;
+    for (f = 0; f < 6; f++) {
+        uint8_t *shown = scr->pixels;
+
+        /* a row a frame, all of it, and rows it does not report */
+        for (y = f; y < h; y += 6) {
+            for (k = 0; k < 320; k++) {
+                scr->pixels[(size_t)y * scr->stride + k] = (uint8_t)rnd();
+            }
+        }
+        stdl_resp_video->update(0, NULL);
+        stdl_resp_video->flip();
+        CHECK(scr->pixels != shown, "pixels: the next page after a Flip");
+        /* the machine's own answer: on one, `falcon` only names it */
+        i = stdl_rs.falcon ? -1
+            : undoubled(shown - (size_t)top * line, line, top, top + (h << 1));
+        CHECK(i < 0, "pixels: line %d not doubled", i);
+    }
+    /* the library's drawing: each says why, and the page stays */
+    for (k = 0; k < 320; k++) {
+        scr->pixels[k] = (uint8_t)(k * 7);
+    }
+#define REFUSED(call, what) do { \
+        STDL_SetError(""); \
+        call; \
+        CHECK(STDL_GetError()[0] != '\0', "pixels: %s not refused", what); \
+    } while (0)
+    REFUSED(STDL_FillRect(scr, &r, 5), "a fill");
+    REFUSED(STDL_HLine(scr, 0, 300, 0, 5), "a line");
+    REFUSED(STDL_PutPixel(scr, 3, 0, 5), "a pixel");
+    REFUSED(CHECK(STDL_GetPixel(scr, 3, 0) == 0, "pixels: read"), "a read");
+    REFUSED(STDL_DrawText(scr, &f8, 0, 0, "text", 1), "text");
+    REFUSED(CHECK(STDL_CreateSurface(16, 16) == NULL, "pixels: made"),
+            "a surface");
+    memset(block, 0, sizeof(block));
+    for (i = 0; i < 2; i++) {
+        s[i] = STDL_CreateSurfaceFrom(block[i], 32, 16, 16, NULL, 0);
+        CHECK(s[i] != NULL && s[i]->planes != 8, "pixels: a 4-plane block");
+    }
+    if (s[0] != NULL && s[1] != NULL) {
+        r = rect(3, 2, 20, 10);
+        z = rect(0, 0, 0, 0);
+        STDL_FillRect(s[0], &r, 9);
+        CHECK(STDL_BlitSurface(s[0], NULL, s[1], &z) == 0
+              && STDL_GetPixel(s[1], 3, 2) == 9
+              && memcmp(block[0], block[1], sizeof(block[0])) == 0,
+              "pixels: 4 planes to 4");
+        REFUSED(CHECK(STDL_BlitSurface(s[0], NULL, scr, &z) == -1,
+                      "pixels: a blit on it"), "a blit");
+        STDL_FreeSurface(s[0]);
+        STDL_FreeSurface(s[1]);
+    }
+#undef REFUSED
+    for (k = 0; k < 320 && scr->pixels[k] == (uint8_t)(k * 7); k++) {
+    }
+    CHECK(k == 320, "pixels: byte %d drawn over", k);
+    CHECK(STDL_SetColours(scr, &c, 200, 1) == 1, "pixels: a colour set");
+#ifndef __m68k__
+    CHECK(stdl_host_resp_regs[200] == (stdl_rs.falcon ? 0xFC000000u
+                                                      : 0x0F00u),
+          "pixels: register 200 %08lx",
+          (unsigned long)stdl_host_resp_regs[200]);
+#endif
+    stdl_resp_video->shutdown();
+    stdl_resp_screen = NULL;
+}
+
 #ifndef __m68k__
 extern int stdl_host_bottom_opens;
 
@@ -2716,6 +2817,7 @@ int main(void)
     TIMED(test_mixed());
     TIMED(test_tall4(0, 0));
     TIMED(test_console8());
+    TIMED(test_pixels(0, 0, 240, STDL_DOUBLEBUF));
     g_tall = STDL_RESPONSIVE_HEIGHT;
     TIMED(compare(0, 0, 240, 7));
     TIMED(test_tall4(0, 0));
@@ -2741,6 +2843,10 @@ int main(void)
     TIMED(test_tall4(1, 1));
     TIMED(test_tall4(1, 0));
     TIMED(test_console8());
+    TIMED(test_pixels(0, 0, 200, STDL_DOUBLEBUF));
+    TIMED(test_pixels(0, 0, 240, STDL_TRIPLEBUF));
+    TIMED(test_pixels(1, 1, 240, STDL_TRIPLEBUF));
+    TIMED(test_pixels(1, 0, 240, STDL_DOUBLEBUF));
     /* the display's own height: the same 240 on these, a Falcon's RGB
      * with its window opened too */
     g_tall = STDL_RESPONSIVE_HEIGHT;

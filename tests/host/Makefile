@@ -82,7 +82,8 @@ test_blitrects: $(SRC)/blitrects.c $(SRC)/surfacefrom.c
 # the responsive screens, and the bank of 8-plane art bank8conv.py
 # makes with stdlconv (Pillow)
 RESP_SRCS = $(addprefix $(SRC)/,responsive.c planes8.c planes8ex.c \
-            planes8tile.c planes8row.c tall4.c tallst.c wide4.c hz38400.c asset.c asset8.c drawchar.c \
+            planes8tile.c planes8row.c tall4.c tallst.c wide4.c screen8.c pixels8.c \
+            hz38400.c asset.c asset8.c drawchar.c \
             blit8.c polygon.c spritebatch.c overlap8.c)
 test_bank8conv: $(RESP_SRCS)
 test_responsive: $(RESP_SRCS) p8ref.c $(SRC)/surfacefrom.c $(SRC)/palstage.c \

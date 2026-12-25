@@ -373,9 +373,12 @@ SDL_Window *SDL_CreateWindow(const char *title, int x, int y, int w, int h,
         } else
 #endif
         {
-            /* a constant, so that only these two options' code links */
+            /* a constant, so that only these options' code links: the
+             * renderer writes every pixel, and needs none of STDL's own
+             * 8-plane drawing */
             if (STDL_UseResponsive(STDL_RESPONSIVE_COLOUR |
-                                   STDL_RESPONSIVE_HEIGHT) < 0) {
+                                   STDL_RESPONSIVE_HEIGHT |
+                                   STDL_RESPONSIVE_PIXELS) < 0) {
                 SDL_SetError("No responsive screen: %s", STDL_GetError());
                 return NULL;
             }

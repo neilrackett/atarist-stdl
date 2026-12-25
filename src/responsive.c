@@ -125,7 +125,7 @@ int stdl_use_responsive(unsigned what, const struct stdl_resp_model *colour,
 {
     if (what & ~(STDL_RESPONSIVE_COLOUR | STDL_RESPONSIVE_TALL
                  | STDL_RESPONSIVE_HEIGHT | STDL_RESPONSIVE_BANKS
-                 | STDL_RESPONSIVE_WIDE)) {
+                 | STDL_RESPONSIVE_WIDE | STDL_RESPONSIVE_PIXELS)) {
         STDL_SetError("unknown responsive option");
         return -1;
     }

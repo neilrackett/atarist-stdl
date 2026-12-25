@@ -22,6 +22,7 @@ rows = screen->h;                           /* 240, or 200 */
 | `STDL_RESPONSIVE_TALL`   | 240 rows                       | 240 rows, the bottom border open ([overscan.md](overscan.md)) |
 | `STDL_RESPONSIVE_BANKS`  | each bank id's 256-colour art  | the ST's art, as without it                    |
 | `STDL_RESPONSIVE_WIDE`   | 640x480 in 16 colours          | 320 pixels, as the call's other options give, the error set |
+| `STDL_RESPONSIVE_PIXELS` | with the colour, no 8-plane drawing | 16 colours, every call, as without it     |
 
 `examples/respdemo.c` is the pattern, and `examples/widedemo.c` for the
 wide screen.
@@ -61,11 +62,22 @@ wide screen.
   a program converting its own picture can write both lines of a row
   and report nothing, where one box around scattered reports would
   copy everything between them.
+* **A program that writes every pixel itself** (a renderer, an
+  emulator, an engine with a picture format of its own) asks for
+  `STDL_RESPONSIVE_PIXELS` with the colour and links none of the
+  library's 8-plane drawing, 22K. The mode, the pages, the colours and
+  Flip are the same. On a TT or a Falcon the drawing calls on that
+  screen, and the calls that make a surface, a sprite or a tileset, set
+  the error and do nothing; a surface over the program's own 4-plane
+  block (`STDL_CreateSurfaceFrom`) is made and drawn on as on an ST. An
+  ST's 16-colour screen takes every call. `STDL_RESPONSIVE_BANKS` has
+  nothing to load onto such a screen and is left out.
 * **Colours with a picture**: with `STDL_StagePalette(1)`, the colours
   set just before `STDL_Flip` are shown with its page, triple-buffered
   too; unstaged, an 8-plane screen's are written when they are set.
-* **What it costs.** The colour's code is about 25K of program: on a
-  512K ST link libcmini (one port kept 107K free with it). A TT copies
+* **What it costs.** The colour's code is about 25K of program, 6K
+  with `STDL_RESPONSIVE_PIXELS`: on a 512K ST link libcmini (one port
+  kept 107K free with the 25K). A TT copies
   what changed to its doubled lines at every Flip, 4.1ms a frame for
   one port with the colour; its tall 16-colour screen compares the
   whole page instead, 6.3-7.5ms, more than the colour. A Falcon's

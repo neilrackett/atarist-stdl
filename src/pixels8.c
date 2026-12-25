@@ -14,31 +14,26 @@
 
 #include "responsive.h"
 
-static void px_refuse(void)
+static void px_void(void)
 {
     STDL_SetError("no drawing calls on a screen of pixels alone");
 }
 
-static void px_void(void)
-{
-    px_refuse();
-}
-
 static void *px_null(void)
 {
-    px_refuse();
+    px_void();
     return NULL;
 }
 
 static int px_fail(void)
 {
-    px_refuse();
+    px_void();
     return -1;
 }
 
 static uint8_t px_zero(void)
 {
-    px_refuse();
+    px_void();
     return 0;
 }
 
